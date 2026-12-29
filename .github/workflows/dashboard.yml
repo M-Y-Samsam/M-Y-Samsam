@@ -27,7 +27,7 @@ jobs:
       - name: Generate cards
         env:
           GH_TOKEN: ${{ secrets.METRICS_TOKEN || github.token }}
-        run: python3 scripts/generate.py
+        run: python3 scripts/space.py
 
       - name: Commit changes
         run: |
