@@ -53,9 +53,9 @@
 
 <!-- projects:start -->
 <p align="center">
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-1.svg" width="410" alt="[ Project 1 ]"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-2.svg" width="410" alt="[ Project 2 ]"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-3.svg" width="410" alt="[ Project 3 ]"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-4.svg" width="410" alt="[ Project 4 ]"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-1.svg" width="410" alt="Match Finder"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-2.svg" width="410" alt="Your Home"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-3.svg" width="410" alt="Plakan"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-4.svg" width="410" alt="Musicore"></a>
 </p>
 <!-- projects:end -->
