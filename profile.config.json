@@ -1,7 +1,7 @@
 {
   "username": "M-Y-Samsam",
   "tagline": "Building with C#, .NET 10, Angular, TypeScript and MongoDB",
-  "interests": "Web development",
+  "interests": "FullStack development",
   "projects": [
     { "repo": "", "title": "Match Finder", "description": "Find friends, partners or teammates", "tech": ".NET 10 · Angular · MongoDB" },
     { "repo": "", "title": "Your Home", "description": "Building management system", "tech": ".NET 10 · Angular · MongoDB" },
