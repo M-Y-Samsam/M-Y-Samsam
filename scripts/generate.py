@@ -25,7 +25,9 @@ ACTIVITY_TITLE_COLOR = "#16A34A"
 CALENDAR_COLOR = "#16A34A"
 CALENDAR_3D_COLOR = "#16A34A"
 ACTIVITY_GRAPH_COLOR = "#16A34A"
-PROJECTS_COLOR = "#8B949E"
+CURRENT_PROJECTS_COLOR = "#06B6D4"
+FUTURE_PROJECTS_COLOR = "#8B949E"
+COLLABORATIONS_COLOR = "#F97316"
 # ==========================================================
 
 
@@ -100,6 +102,21 @@ def gql(query, **variables):
     return out["data"]["user"]
 
 
+def merged_prs(repo):
+    """Number of the user's merged pull requests in one public repository (None if unavailable)."""
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": "query($q:String!){search(query:$q,type:ISSUE){issueCount}}",
+                         "variables": {"q": f"repo:{repo} is:pr is:merged author:{USER}"}}).encode(),
+        headers={"Authorization": f"bearer {os.environ['GH_TOKEN']}", "User-Agent": "profile-dashboard"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)["data"]["search"]["issueCount"]
+    except (OSError, KeyError, TypeError) as err:
+        print(f"could not count pull requests for {repo}: {err}")
+        return None
+
+
 def fetch():
     repos, cursor = [], None
     while True:
@@ -124,6 +141,12 @@ def fetch():
             "{totalCommitContributions}" for y in years)
         res = gql("query($login:String!){user(login:$login){%s}}" % aliases, login=USER)
         all_commits = sum(v["totalCommitContributions"] for v in res.values())
+
+    merged = {}
+    for p in CONFIG.get("collaborations", []):
+        m = re.match(r"https://github\.com/([\w.-]+/[\w.-]+?)/?$", p.get("repo", ""))
+        if m:
+            merged[m.group(1)] = merged_prs(m.group(1))
 
     by_repo = "{repository{nameWithOwner isPrivate} contributions{totalCount}}"
     year = gql("""query($login:String!){user(login:$login){contributionsCollection{
@@ -151,6 +174,7 @@ def fetch():
                 langs[e["node"]["name"]] = langs.get(e["node"]["name"], 0) + e["size"]
 
     return {
+        "merged": merged,
         "commits_all": all_commits,
         "public_repos": u["repositories"]["totalCount"],
         "stars": sum(r["stargazerCount"] for r in repos if not r["isFork"]),
@@ -408,35 +432,61 @@ def tech():
                                  flags=re.S), encoding="utf-8")
 
 
-def projects():
-    cells = []
-    for i, p in enumerate(CONFIG["projects"], 1):
-        lines = textwrap.wrap(p["description"], 54)
-        if len(lines) > 2:
-            lines = [lines[0], clip(" ".join(lines[1:]), 54)]
-        body = text(20, 34, clip(p["title"], 40), 16, TEXT, 700)
-        body += "".join(text(20, 60 + n * 18, s, 12, MUTED) for n, s in enumerate(lines))
-        body += rect(20, 102, 8, 8, PROJECTS_COLOR, 4) + text(34, 110, clip(p["tech"], 52), 11, MUTED)
-        body += rect(0.5, 0.5, 409, 127, "none", 12, f'stroke="{PROJECTS_COLOR}" stroke-opacity="0.55"')
-        save(f"project-{i}.svg", 410, 128, body, p["title"])
-        url = p["repo"] if p["repo"].startswith("https://") else f'https://github.com/{USER}/{p["repo"]}' if p["repo"] else f"https://github.com/{USER}?tab=repositories"
-        cells.append(f'<a href="{escape(url)}"><img src="assets/project-{i}.svg" width="410" alt="{escape(p["title"], {chr(34): "&quot;"})}"></a>')
+def project_card(name, p, color, note=""):
+    lines = textwrap.wrap(p.get("description", ""), 54)
+    if len(lines) > 2:
+        lines = [lines[0], clip(" ".join(lines[1:]), 54)]
+    body = text(20, 32, clip(p["title"], 40), 16, TEXT, 700)
+    body += "".join(text(20, 55 + n * 17, s, 12, MUTED) for n, s in enumerate(lines))
+    if note:
+        body += text(20, 93, clip(note, 60), 11, color, 700)
+    body += rect(20, 106, 8, 8, color, 4) + text(34, 114, clip(p.get("tech", ""), 52), 11, MUTED)
+    body += rect(0.5, 0.5, 409, 127, "none", 12, f'stroke="{color}" stroke-opacity="0.55"')
+    save(name, 410, 128, body, p["title"])
+
+
+def projects(d):
+    groups = [("current", "Currently Working On", CURRENT_PROJECTS_COLOR),
+              ("future", "Future Projects", FUTURE_PROJECTS_COLOR),
+              ("collaborations", "Collaborations", COLLABORATIONS_COLOR)]
+    blocks = []
+    for key, title, color in groups:
+        items = CONFIG.get(key, [])
+        if not items:  # an empty list hides the whole section
+            continue
+        section(f"section-{key}.svg", color, title, "")
+        cells = []
+        for i, p in enumerate(items, 1):
+            repo, note = p.get("repo", ""), ""
+            url = (repo if repo.startswith("https://") else f"https://github.com/{USER}/{repo}" if repo
+                   else f"https://github.com/{USER}?tab=repositories")
+            if key == "collaborations":
+                full = url.removeprefix("https://github.com/").rstrip("/")
+                count = (d or {}).get("merged", {}).get(full)
+                note = full if repo else ""
+                if repo and count:
+                    note += f" · {count} merged pull request" + ("s" if count > 1 else "")
+            project_card(f"{key}-{i}.svg", p, color, note)
+            alt = escape(p["title"], {chr(34): "&quot;"})
+            cells.append(f'<a href="{escape(url)}"><img src="assets/{key}-{i}.svg" width="410" alt="{alt}"></a>')
+        blocks.append(f'<p align="center">\n<img src="assets/section-{key}.svg" width="840" alt="{title}">\n</p>\n'
+                      '<p align="center">\n' + "\n".join(cells) + "\n</p>")
     readme = ROOT / "README.md"
     if readme.exists():
-        block = "<!-- projects:start -->\n<p align=\"center\">\n" + "\n".join(cells) + "\n</p>\n<!-- projects:end -->"
+        block = "<!-- projects:start -->\n" + "\n\n".join(blocks) + "\n<!-- projects:end -->"
         old = readme.read_text(encoding="utf-8")
-        new = re.sub(r"<!-- projects:start -->.*?<!-- projects:end -->", lambda _: block, old, flags=re.S)
-        readme.write_text(new, encoding="utf-8")
+        old = re.sub(r'<p align="center">\s*<img src="assets/section-projects\.svg"[^>]*>\s*</p>\s*', "", old)
+        readme.write_text(re.sub(r"<!-- projects:start -->.*?<!-- projects:end -->", lambda _: block, old,
+                                 flags=re.S), encoding="utf-8")
 
 
 def render(data):
     banner()
     section("section-tech.svg", TECH_STACK_COLOR, "Tech Stack", "Programming languages and skills")
     section("section-activity.svg", ACTIVITY_TITLE_COLOR, "Contribution Activity", "Refreshed daily by GitHub Actions")
-    section("section-projects.svg", PROJECTS_COLOR, "Featured Projects", "")
     for fn in (stats, languages, overview, repositories, calendar, calendar_3d, graph):
         fn(data)
-    projects()
+    projects(data)
     tech()
 
 
