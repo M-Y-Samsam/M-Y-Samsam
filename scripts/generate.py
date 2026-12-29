@@ -15,18 +15,18 @@ CONFIG = json.loads((ROOT / "profile.config.json").read_text(encoding="utf-8"))
 USER = CONFIG["username"]
 
 BG, BORDER, TEXT, MUTED, TRACK = "#0D1117", "#30363D", "#E6EDF3", "#8B949E", "#161B22"
-# ===== Section colours: change one line, the shades follow automatically =====
-GREEN = "#16A34A"   # contribution calendar and activity
-BLUE = "#2563EB"    # activity overview
-RED = "#DC2626"     # repository contributions
-PURPLE = "#9333EA"  # GitHub statistics
-YELLOW = "#EAB308"  # languages and tech stack
-
-# The three green charts. Replace GREEN with a code such as "#06B6D4" to change only that one.
-CALENDAR_COLOR = GREEN     # flat contribution calendar
-CALENDAR_3D_COLOR = GREEN  # 3D calendar
-GRAPH_COLOR = GREEN        # weekly and weekday graph
-# =============================================================================
+# ===== Section colours: each section has its own line =====
+TECH_STACK_COLOR = "#EAB308"
+STATISTICS_COLOR = "#9333EA"
+LANGUAGES_COLOR = "#EAB308"
+ACTIVITY_OVERVIEW_COLOR = "#2563EB"
+REPOSITORIES_COLOR = "#DC2626"
+ACTIVITY_TITLE_COLOR = "#16A34A"
+CALENDAR_COLOR = "#16A34A"
+CALENDAR_3D_COLOR = "#16A34A"
+ACTIVITY_GRAPH_COLOR = "#16A34A"
+PROJECTS_COLOR = "#8B949E"
+# ==========================================================
 
 
 def shade(color, k):
@@ -47,7 +47,7 @@ def levels_for(color):
             "THIRD_QUARTILE": color, "FOURTH_QUARTILE": tint(color, .3)}
 
 
-YELLOWS = [YELLOW, tint(YELLOW, .3), shade(YELLOW, .68), tint(YELLOW, .6), shade(YELLOW, .85), shade(YELLOW, .48)]
+YELLOWS = [LANGUAGES_COLOR, tint(LANGUAGES_COLOR, .3), shade(LANGUAGES_COLOR, .68), tint(LANGUAGES_COLOR, .6), shade(LANGUAGES_COLOR, .85), shade(LANGUAGES_COLOR, .48)]
 
 
 def text(x, y, s, size=13, fill=TEXT, weight=400, anchor="start"):
@@ -171,7 +171,8 @@ def fetch():
 def banner():
     grid = "".join(f'<path d="M{x} 1V199" stroke="#161B22"/>' for x in range(40, 840, 40))
     strip = "".join(rect(40 + i * 46, 162, 40, 5, c, 2)
-                    for i, c in enumerate([GREEN, BLUE, RED, PURPLE, YELLOW]))
+                    for i, c in enumerate([CALENDAR_COLOR, ACTIVITY_OVERVIEW_COLOR, REPOSITORIES_COLOR,
+                              STATISTICS_COLOR, LANGUAGES_COLOR]))
     body = (grid + text(40, 54, "DEVELOPER DASHBOARD", 12, MUTED, 600)
             + text(40, 100, USER, 40, TEXT, 800)
             + text(40, 128, CONFIG["tagline"], 16, TEXT)
@@ -189,7 +190,7 @@ def section(name, color, title, sub):
 def stats(d):
     body = ""
     if not d:
-        body = pending(410, 300, PURPLE)
+        body = pending(410, 300, STATISTICS_COLOR)
     else:
         body = (text(20, 90, f'{d["commits_all"]:,}', 38, TEXT, 800)
                 + text(20, 110, "total commit contributions, all years", 12, MUTED))
@@ -198,15 +199,15 @@ def stats(d):
                  ("Commits, past year", d["commits"]), ("Contributions, past year", d["total"])]
         for i, (label, value) in enumerate(items):
             x, y = 20 + (i % 2) * 190, 128 + (i // 2) * 54
-            body += (rect(x, y, 180, 46, TRACK, 8) + rect(x, y + 8, 3, 30, PURPLE, 1)
-                     + text(x + 14, y + 21, f"{value:,}", 17, tint(PURPLE, .35), 700)
+            body += (rect(x, y, 180, 46, TRACK, 8) + rect(x, y + 8, 3, 30, STATISTICS_COLOR, 1)
+                     + text(x + 14, y + 21, f"{value:,}", 17, tint(STATISTICS_COLOR, .35), 700)
                      + text(x + 14, y + 37, label, 11, MUTED))
-    card("stats.svg", 410, 300, PURPLE, "GitHub Statistics", "public data", body)
+    card("stats.svg", 410, 300, STATISTICS_COLOR, "GitHub Statistics", "public data", body)
 
 
 def languages(d):
     if not d or not d["langs"]:
-        body = pending(410, 300, YELLOW, "Waiting for the first workflow run" if not d
+        body = pending(410, 300, LANGUAGES_COLOR, "Waiting for the first workflow run" if not d
                        else "No language data in public repositories")
     else:
         total = sum(v for _, v in d["langs"])
@@ -227,12 +228,12 @@ def languages(d):
         body += (text(cx, cy + 2, len(d["langs"]), 24, TEXT, 800, "middle")
                  + text(cx, cy + 20, "languages", 11, MUTED, anchor="middle")
                  + text(20, 282, "Share of code bytes in public, non-fork repositories", 11, MUTED))
-    card("languages.svg", 410, 300, YELLOW, "Most Used Languages", "", body)
+    card("languages.svg", 410, 300, LANGUAGES_COLOR, "Most Used Languages", "", body)
 
 
 def overview(d):
     if not d:
-        body = pending(410, 300, BLUE)
+        body = pending(410, 300, ACTIVITY_OVERVIEW_COLOR)
     else:
         total = d["commits"] + d["issues"] + d["prs"] + d["reviews"]
         cx, cy, r = 205, 165, 70
@@ -240,36 +241,36 @@ def overview(d):
                 ("Pull requests", d["prs"], 0, 1), ("Commits", d["commits"], -1, 0)]
         body = "".join(f'<path d="M{cx} {cy-s}L{cx+s} {cy}L{cx} {cy+s}L{cx-s} {cy}Z" fill="none" stroke="{BORDER}"/>'
                        for s in (r / 2, r))
-        body += f'<path d="M{cx-r} {cy}H{cx+r}M{cx} {cy-r}V{cy+r}" stroke="{BLUE}" stroke-width="2"/>'
+        body += f'<path d="M{cx-r} {cy}H{cx+r}M{cx} {cy-r}V{cy+r}" stroke="{ACTIVITY_OVERVIEW_COLOR}" stroke-width="2"/>'
         peak = max((a[1] for a in axes), default=0) or 1
         pts = [(cx + dx * r * v / peak, cy + dy * r * v / peak) for _, v, dx, dy in axes]
         if total:
-            body += (f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="{BLUE}" '
-                     f'fill-opacity="0.45" stroke="{tint(BLUE, .3)}" stroke-width="2"/>')
+            body += (f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="{ACTIVITY_OVERVIEW_COLOR}" '
+                     f'fill-opacity="0.45" stroke="{tint(ACTIVITY_OVERVIEW_COLOR, .3)}" stroke-width="2"/>')
             body += "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="{TEXT}"/>' for x, y in pts)
         pos = [(cx, 66, "middle"), (cx + r + 12, cy - 2, "start"),
                (cx, cy + r + 20, "middle"), (cx - r - 12, cy - 2, "end")]
         for (label, v, _, _), (x, y, anchor) in zip(axes, pos):
             pct = f"{round(100 * v / total)}%" if total else "0%"
-            body += text(x, y, f"{pct} · {v:,}", 13, tint(BLUE, .3), 700, anchor) + text(x, y + 15, label, 11, MUTED, anchor=anchor)
+            body += text(x, y, f"{pct} · {v:,}", 13, tint(ACTIVITY_OVERVIEW_COLOR, .3), 700, anchor) + text(x, y + 15, label, 11, MUTED, anchor=anchor)
         body += text(20, 289, "Axis length is relative to the largest category", 10, MUTED)
-    card("overview.svg", 410, 300, BLUE, "Activity Overview", "past year", body)
+    card("overview.svg", 410, 300, ACTIVITY_OVERVIEW_COLOR, "Activity Overview", "past year", body)
 
 
 def repositories(d):
     if not d or not d["repos"]:
-        body = pending(410, 300, RED, "Waiting for the first workflow run" if not d
+        body = pending(410, 300, REPOSITORIES_COLOR, "Waiting for the first workflow run" if not d
                        else "No public contributions in the past year")
     else:
         top, peak = d["repos"][:5], d["repos"][0][1]
         body = text(20, 62, f'Contributed to {len(d["repos"])} public repositories', 12, MUTED)
         for i, (name, n) in enumerate(top):
             y = 87 + i * 39
-            body += (text(20, y, clip(name, 42), 12) + text(390, y, f"{n:,}", 12, tint(RED, .3), 700, "end")
-                     + rect(20, y + 7, 370, 7, TRACK, 3) + rect(20, y + 7, max(7, 370 * n / peak), 7, RED, 3))
+            body += (text(20, y, clip(name, 42), 12) + text(390, y, f"{n:,}", 12, tint(REPOSITORIES_COLOR, .3), 700, "end")
+                     + rect(20, y + 7, 370, 7, TRACK, 3) + rect(20, y + 7, max(7, 370 * n / peak), 7, REPOSITORIES_COLOR, 3))
         if len(d["repos"]) > 5:
             body += text(20, 287, f'and {len(d["repos"]) - 5} more', 11, MUTED)
-    card("repositories.svg", 410, 300, RED, "Repository Contributions", "past year", body)
+    card("repositories.svg", 410, 300, REPOSITORIES_COLOR, "Repository Contributions", "past year", body)
 
 
 def calendar(d):
@@ -332,7 +333,7 @@ def calendar_3d(d):
 
 def graph(d):
     if not d:
-        card("activity.svg", 840, 240, GRAPH_COLOR, "Contribution Activity", "", pending(840, 240, GRAPH_COLOR))
+        card("activity.svg", 840, 240, ACTIVITY_GRAPH_COLOR, "Contribution Activity", "", pending(840, 240, ACTIVITY_GRAPH_COLOR))
         return
     weekly = [sum(x["contributionCount"] for x in w) for w in d["weeks"]]
     peak = max(weekly) or 1
@@ -342,8 +343,8 @@ def graph(d):
     for f in (0, .5, 1):
         y = 200 - 125 * f
         body += f'<path d="M50 {y}H550" stroke="{BORDER}" stroke-dasharray="3 4"/>' + text(42, y + 4, round(peak * f), 10, MUTED, anchor="end")
-    body += (f'<polygon points="50,200 {line} 550,200" fill="{GRAPH_COLOR}" fill-opacity="0.25"/>'
-             f'<polyline points="{line}" fill="none" stroke="{tint(GRAPH_COLOR, .3)}" stroke-width="2" stroke-linejoin="round"/>'
+    body += (f'<polygon points="50,200 {line} 550,200" fill="{ACTIVITY_GRAPH_COLOR}" fill-opacity="0.25"/>'
+             f'<polyline points="{line}" fill="none" stroke="{tint(ACTIVITY_GRAPH_COLOR, .3)}" stroke-width="2" stroke-linejoin="round"/>'
              + text(50, 220, d["weeks"][0][0]["date"], 10, MUTED)
              + text(550, 220, d["weeks"][-1][-1]["date"], 10, MUTED, anchor="end"))
     by_day = [0] * 7
@@ -355,9 +356,9 @@ def graph(d):
     for i, (name, v) in enumerate(zip("Sun Mon Tue Wed Thu Fri Sat".split(), by_day)):
         y = 74 + i * 21
         body += (text(590, y + 9, name, 11, MUTED) + rect(622, y, 160, 11, TRACK, 3)
-                 + (rect(622, y, max(4, 160 * v / top), 11, GRAPH_COLOR, 3) if v else "")
+                 + (rect(622, y, max(4, 160 * v / top), 11, ACTIVITY_GRAPH_COLOR, 3) if v else "")
                  + text(820, y + 9, f"{v:,}", 11, TEXT, anchor="end"))
-    card("activity.svg", 840, 240, GRAPH_COLOR, "Contribution Activity", "past year", body)
+    card("activity.svg", 840, 240, ACTIVITY_GRAPH_COLOR, "Contribution Activity", "past year", body)
 
 
 TECH = [  # (group, [(skillicons id, label), ...])
@@ -387,9 +388,9 @@ def tech():
     body, x = "", 6
     for group, items in TECH:
         w = len(items) * 68 + 16
-        body += (rect(x, 10, w, 130, TRACK, 10, f'stroke="{YELLOW}" stroke-opacity="0.35"')
-                 + rect(x + w / 2 - 18, 10, 36, 3, YELLOW, 1)
-                 + text(x + w / 2, 34, group, 11, YELLOW, 700, "middle"))
+        body += (rect(x, 10, w, 130, TRACK, 10, f'stroke="{TECH_STACK_COLOR}" stroke-opacity="0.35"')
+                 + rect(x + w / 2 - 18, 10, 36, 3, TECH_STACK_COLOR, 1)
+                 + text(x + w / 2, 34, group, 11, TECH_STACK_COLOR, 700, "middle"))
         for i, (name, label) in enumerate(items):
             left, data = x + 8 + i * 68 + 10, icon(name)
             if data:
@@ -415,9 +416,10 @@ def projects():
             lines = [lines[0], clip(" ".join(lines[1:]), 54)]
         body = text(20, 34, clip(p["title"], 40), 16, TEXT, 700)
         body += "".join(text(20, 60 + n * 18, s, 12, MUTED) for n, s in enumerate(lines))
-        body += rect(20, 102, 8, 8, MUTED, 4) + text(34, 110, clip(p["tech"], 52), 11, MUTED)
+        body += rect(20, 102, 8, 8, PROJECTS_COLOR, 4) + text(34, 110, clip(p["tech"], 52), 11, MUTED)
+        body += rect(0.5, 0.5, 409, 127, "none", 12, f'stroke="{PROJECTS_COLOR}" stroke-opacity="0.55"')
         save(f"project-{i}.svg", 410, 128, body, p["title"])
-        url = f'https://github.com/{USER}/{p["repo"]}' if p["repo"] else f"https://github.com/{USER}?tab=repositories"
+        url = p["repo"] if p["repo"].startswith("https://") else f'https://github.com/{USER}/{p["repo"]}' if p["repo"] else f"https://github.com/{USER}?tab=repositories"
         cells.append(f'<a href="{escape(url)}"><img src="assets/project-{i}.svg" width="410" alt="{escape(p["title"], {chr(34): "&quot;"})}"></a>')
     readme = ROOT / "README.md"
     if readme.exists():
@@ -429,9 +431,9 @@ def projects():
 
 def render(data):
     banner()
-    section("section-tech.svg", YELLOW, "Tech Stack", "Programming languages and skills")
-    section("section-activity.svg", GREEN, "Contribution Activity", "Refreshed daily by GitHub Actions")
-    section("section-projects.svg", "#8B949E", "Featured Projects", "")
+    section("section-tech.svg", TECH_STACK_COLOR, "Tech Stack", "Programming languages and skills")
+    section("section-activity.svg", ACTIVITY_TITLE_COLOR, "Contribution Activity", "Refreshed daily by GitHub Actions")
+    section("section-projects.svg", PROJECTS_COLOR, "Featured Projects", "")
     for fn in (stats, languages, overview, repositories, calendar, calendar_3d, graph):
         fn(data)
     projects()
