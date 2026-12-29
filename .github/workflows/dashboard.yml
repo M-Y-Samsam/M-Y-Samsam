@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Generate cards
         env:
@@ -34,4 +36,5 @@ jobs:
           git add assets README.md
           git diff --cached --quiet && exit 0
           git commit -m "chore: refresh profile dashboard"
+          git pull --rebase
           git push
