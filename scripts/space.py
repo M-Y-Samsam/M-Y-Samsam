@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 
 import generate as g
 
-# Choose one: "dashboard", "space", "terminal", "ide", "game"
+# Choose one: "dashboard", "space", "terminal", "ide", "game", "blueprint", "music", "synthwave"
 THEME = "dashboard"       # theme on GitHub
 GITEA_THEME = "space"     # theme for the Gitea profile ("" = none)
 
@@ -247,6 +247,13 @@ IDE = {"bg": "#1E1E2E", "bar": "#181825", "text": "#CDD6F4", "dim": "#6C7086",
 GAME = {"bg": "#12061F", "off": "#2A1745", "text": "#FFF7ED", "dim": "#A78BBF",
         "pink": "#FF4D9D", "cyan": "#22D3EE", "yellow": "#FFD60A", "green": "#39FF88"}
 
+BLUEPRINT = {"bg": "#0B2A4A", "line": "#BFE3FF", "accent": "#FFD166", "text": "#FFFFFF", "dim": "#9FC2E0",
+             "titles": ["MATERIALS", "MEASUREMENTS", "LANGUAGE ELEVATION", "SITE LOG"]}
+MUSIC = {"bg": "#17121F", "gold": "#F5B942", "rose": "#F06C8F", "teal": "#4FD1C5", "text": "#F7F0E3",
+         "dim": "#A89BB5", "titles": ["Instruments", "Liner Notes", "Equalizer", "Practice Diary"]}
+SYNTH = {"bg": "#1A0B2E", "pink": "#FF4FA3", "cyan": "#2DE2E6", "sun": "#FFC857", "text": "#FDF4FF",
+         "dim": "#B79BD6", "titles": ["GEAR", "THE NUMBERS", "LANGUAGES", "NIGHT SHIFTS"]}
+
 GROUPS = [("current", "Currently working on"), ("collaborations", "Collaborations"), ("future", "Future projects")]
 
 
@@ -478,11 +485,139 @@ def game(d):
             row(img("game-map", "Contributions"))] + project_rows(d, card)
 
 
+# ---------------------------------------------------------------- blueprint
+STATS_LIST = [("commits, all time", "commits_all"), ("commits, year", "commits"), ("pull requests", "prs"),
+              ("public repos", "public_repos")]
+
+
+def simple_theme(d, prefix, font, frame, heading, c, accents, greens, hero_art, chart):
+    """Hero, tools, numbers, one signature chart, calendar and project cards in one visual style."""
+    def panel(name, h, body, label, w=840):
+        svg(f"{prefix}-{name}", w, h, frame(w, h) + body, label, font)
+
+    txt, dim = c["text"], c["dim"]
+    panel("hero", 230, hero_art + t(40, 100, g.USER, 46, txt, 800)
+          + t(40, 142, clip(g.CONFIG["tagline"], 60), 14, accents[0])
+          + t(40, 170, clip(g.CONFIG["interests"], 56), 12, dim), g.USER)
+    body = heading(c["titles"][0])
+    for i, (group, v) in enumerate(STACK):
+        y = 82 + i * 32
+        body += t(40, y, group, 13, accents[i % len(accents)], 700) + t(250, y, v, 15, txt)
+    panel("tech", 210, body, "Tech stack")
+    body = heading(c["titles"][1])
+    for i, (label, k) in enumerate(STATS_LIST):
+        x = 130 + i * 193
+        body += t(x, 118, value(d, k), 42, accents[i % len(accents)], 800, "middle") + t(x, 144, label, 12, dim, anchor="middle")
+    panel("stats", 170, body, "Statistics")
+    panel("languages", 290, heading(c["titles"][2]) + chart(d), "Languages")
+    panel("calendar", 200, heading(c["titles"][3]) + t(800, 36, f"{value(d, 'total')} this year", 12, dim, anchor="end")
+          + heat(d, 34, 66, 14.6, 11.5, greens, 2), "Contributions")
+
+    def card(name, group, p, note):
+        body = frame(410, 180) + t(24, 34, group.upper(), 10, accents[1], 700) + t(24, 66, clip(p["title"], 28), 20, txt, 800)
+        body += "".join(t(24, 92 + k * 17, s, 11, dim) for k, s in enumerate(wrap3(p.get("description", ""), 50)))
+        body += t(24, 160, clip(p.get("tech", ""), 36), 11, accents[0]) + t(386, 160, note, 11, accents[2], 700, "end")
+        svg(name, 410, 180, body, p["title"], font)
+
+    parts = [row(img(f"{prefix}-{n}", n)) for n in ("hero", "tech", "stats", "languages", "calendar")]
+    return parts + project_rows(d, card)
+
+
+def blueprint(d):
+    c = BLUEPRINT
+    line, accent = c["line"], c["accent"]
+
+    def frame(w, h):
+        grid = "".join(f'<path d="M{x} 0V{h}" stroke="{line}" stroke-opacity=".12"/>' for x in range(20, w, 20))
+        grid += "".join(f'<path d="M0 {y}H{w}" stroke="{line}" stroke-opacity=".12"/>' for y in range(20, h, 20))
+        return (g.rect(0, 0, w, h, c["bg"]) + grid + g.rect(8, 8, w - 16, h - 16, "none", 0, f'stroke="{line}" stroke-width="1.5"'))
+
+    def heading(s):
+        return t(28, 36, s, 15, accent, 800) + f'<path d="M28 46H260" stroke="{accent}" stroke-dasharray="8 4"/>'
+
+    # a building drawn like a plan, with dimension lines
+    art = f'<g fill="none" stroke="{line}" stroke-width="1.5"><path d="M620 190V70L700 36L780 70V190Z"/><path d="M684 190V150H716V190"/>'
+    art += "".join(f'<path d="M{x} {y}h24v22h-24z"/>' for x in (640, 688, 736) for y in (82, 116))
+    art += f'<path d="M620 206H780M620 200v12M780 200v12" stroke="{accent}"/></g>'
+
+    def chart(d):
+        body = "" if shares(d) else t(420, 160, "no data yet", 13, c["dim"], anchor="middle")
+        for i, (name, s) in enumerate(shares(d)):
+            x, h = 90 + i * 150, max(4, s * 170)
+            body += (g.rect(x, 250 - h, 60, h, line, 0, f'fill-opacity=".18" stroke="{line}" stroke-width="1.5"')
+                     + t(x + 30, 242 - h, f"{s * 100:.1f}%", 12, accent, 700, "middle")
+                     + t(x + 30, 270, clip(name, 14), 12, c["text"], anchor="middle"))
+        return body + f'<path d="M50 250H790" stroke="{line}" stroke-width="1.5"/>'
+
+    greens = ["#14406B", "#2C6A9E", "#4E97C9", "#8CC4EA", "#FFFFFF"]
+    return simple_theme(d, "blueprint", MONO, frame, heading, c, [accent, line, accent, line], greens, art, chart)
+
+
+def music(d):
+    c = MUSIC
+    gold, rose, teal = c["gold"], c["rose"], c["teal"]
+
+    def frame(w, h):
+        staff = "".join(f'<path d="M0 {h - 30 + i * 5}H{w}" stroke="{c["text"]}" stroke-opacity=".08"/>' for i in range(5))
+        return g.rect(0, 0, w, h, c["bg"], 18) + staff
+
+    def heading(s):
+        return t(28, 36, "♪ " + s, 17, gold, 700)
+
+    art = circle(700, 115, 92, "#050505") + "".join(
+        circle(700, 115, r, "none", 'stroke="#FFFFFF" stroke-opacity=".12"') for r in range(42, 90, 9))
+    art += circle(700, 115, 32, rose) + circle(700, 115, 5, c["bg"])
+
+    def chart(d):  # an equalizer: one column of blocks per language
+        body = "" if shares(d) else t(420, 160, "no data yet", 13, c["dim"], anchor="middle")
+        tones = [gold, rose, teal]
+        for i, (name, s) in enumerate(shares(d)):
+            x, lit = 80 + i * 150, max(1, round(s * 18))
+            body += "".join(g.rect(x, 232 - k * 9.5, 74, 7, tones[i % 3], 3, "" if k < lit else 'opacity=".12"')
+                            for k in range(18))
+            body += t(x + 37, 258, clip(name, 14), 12, c["text"], 700, "middle")
+            body += t(x + 37, 274, f"{s * 100:.1f}%", 11, c["dim"], anchor="middle")
+        return body
+
+    greens = ["#2A2233", "#5B3A2E", "#9A6428", "#D99A2B", "#FFD97A"]
+    font = "Georgia,'Times New Roman',serif"
+    return simple_theme(d, "music", font, frame, heading, c, [gold, rose, teal, gold], greens, art, chart)
+
+
+def synthwave(d):
+    c = SYNTH
+    pink, cyan, sun = c["pink"], c["cyan"], c["sun"]
+
+    def frame(w, h):
+        return (g.rect(0, 0, w, h, c["bg"], 16)
+                + g.rect(3, 3, w - 6, h - 6, "none", 14, f'stroke="{pink}" stroke-opacity=".7" stroke-width="2"'))
+
+    def heading(s):
+        return t(28, 36, s, 16, cyan, 800) + g.rect(28, 46, 120, 3, pink)
+
+    art = circle(690, 118, 78, sun) + "".join(g.rect(600, y, 180, h, c["bg"]) for y, h in ((122, 3), (137, 5), (153, 7), (171, 9)))
+    art += f'<path d="M560 190H820" stroke="{pink}" stroke-width="2"/>'
+    art += "".join(f'<path d="M690 190L{x} 224" stroke="{pink}" stroke-opacity=".7"/>' for x in range(560, 821, 40))
+    art += "".join(f'<path d="M560 {y}H820" stroke="{pink}" stroke-opacity=".5"/>' for y in (198, 210))
+
+    def chart(d):
+        body = "" if shares(d) else t(420, 160, "no data yet", 13, c["dim"], anchor="middle")
+        for i, (name, s) in enumerate(shares(d)):
+            y, color = 66 + i * 43, [pink, cyan, sun][i % 3]
+            body += (t(40, y + 14, clip(name, 16), 13, c["text"], 700) + g.rect(200, y, 520, 18, "#2D1657", 9)
+                     + g.rect(200, y, max(18, 520 * s), 18, color, 9) + t(800, y + 14, f"{s * 100:.1f}%", 13, color, 800, "end"))
+        return body
+
+    greens = ["#2D1657", "#6D2A8F", "#B5339A", "#FF4FA3", "#FFC857"]
+    return simple_theme(d, "synthwave", MONO, frame, heading, c, [pink, cyan, sun, pink], greens, art, chart)
+
+
 def draw(theme, data):
     """Write README.md and assets/ for one theme under g.ROOT."""
     global THEME
     THEME = theme  # project card file names use it
-    themes = {"terminal": terminal, "ide": ide, "game": game}
+    themes = {"terminal": terminal, "ide": ide, "game": game,
+              "blueprint": blueprint, "music": music, "synthwave": synthwave}
     if theme == "space":
         render(data)
     elif theme == "dashboard":
