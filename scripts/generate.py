@@ -4,7 +4,7 @@
   python scripts/generate.py                 fetch real data (needs GH_TOKEN)
   python scripts/generate.py --placeholder   draw "waiting for data" cards
 """
-import json, math, os, re, sys, textwrap, urllib.request
+import base64, json, math, os, re, sys, textwrap, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -360,6 +360,53 @@ def graph(d):
     card("activity.svg", 840, 240, GRAPH_COLOR, "Contribution Activity", "past year", body)
 
 
+TECH = [  # (group, [(skillicons id, label), ...])
+    ("LANGUAGES", [("cs", "C#"), ("ts", "TypeScript"), ("js", "JavaScript")]),
+    ("FRAMEWORKS", [("dotnet", ".NET 10"), ("angular", "Angular")]),
+    ("WEB & DATA", [("html", "HTML"), ("css", "CSS"), ("mongodb", "MongoDB")]),
+    ("TOOLS", [("git", "Git"), ("github", "GitHub"), ("linux", "Linux")]),
+]
+
+
+def icon(name):
+    """Download an icon so it can be embedded (an SVG image cannot load external files)."""
+    theme = "light" if name == "github" else "dark"  # the dark GitHub tile is invisible on this background
+    try:
+        req = urllib.request.Request(f"https://skillicons.dev/icons?i={name}&theme={theme}",
+                                     headers={"User-Agent": "profile-dashboard"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read()
+        if b"<svg" in raw[:500]:
+            return "data:image/svg+xml;base64," + base64.b64encode(raw).decode()
+    except OSError as err:
+        print(f"icon {name} not downloaded: {err}")
+    return None
+
+
+def tech():
+    body, x = "", 6
+    for group, items in TECH:
+        w = len(items) * 68 + 16
+        body += (rect(x, 10, w, 130, TRACK, 10, f'stroke="{YELLOW}" stroke-opacity="0.35"')
+                 + rect(x + w / 2 - 18, 10, 36, 3, YELLOW, 1)
+                 + text(x + w / 2, 34, group, 11, YELLOW, 700, "middle"))
+        for i, (name, label) in enumerate(items):
+            left, data = x + 8 + i * 68 + 10, icon(name)
+            if data:
+                body += f'<image href="{data}" x="{left}" y="52" width="48" height="48"/>'
+            else:
+                body += rect(left, 52, 48, 48, BG, 11) + text(left + 24, 82, label[:2], 16, TEXT, 700, "middle")
+            body += text(left + 24, 122, label, 11, TEXT, anchor="middle")
+        x += w + 6
+    save("tech.svg", 840, 150, body, "Tech stack: " + ", ".join(l for _, g in TECH for _, l in g))
+    readme = ROOT / "README.md"
+    if readme.exists():  # swap the old icon table for the card
+        new = '<p align="center">\n<img src="assets/tech.svg" width="840" alt="Tech stack">\n</p>'
+        old = readme.read_text(encoding="utf-8")
+        readme.write_text(re.sub(r'<div align="center">\s*<table>.*?</table>\s*</div>', lambda _: new, old,
+                                 flags=re.S), encoding="utf-8")
+
+
 def projects():
     cells = []
     for i, p in enumerate(CONFIG["projects"], 1):
@@ -388,6 +435,7 @@ def render(data):
     for fn in (stats, languages, overview, repositories, calendar, calendar_3d, graph):
         fn(data)
     projects()
+    tech()
 
 
 if __name__ == "__main__":
