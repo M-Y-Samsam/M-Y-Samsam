@@ -12,8 +12,8 @@ import generate as g
 
 # Choose one: "dashboard"1, "space"1, "terminal"1, "ide"0, "game"1, "blueprint"1, "synthwave"1,
 # "forest"1, "city", "ocean", "heartbeat", "construction", "fireworks"
-THEME = "city"       # theme on GitHub
-GITEA_THEME = "ocean"     # theme for the Gitea profile ("" = none)
+THEME = "heartbeat"       # theme on GitHub
+GITEA_THEME = "construction"     # theme for the Gitea profile ("" = none)
 # Activity picture: "theme" (the theme's own), "forest", "city", "ocean",
 # "heartbeat", "construction", "fireworks"
 ACTIVITY_STYLE = "theme"        # on GitHub
