@@ -3,7 +3,7 @@
   "tagline": "Building with C#, .NET 10, Angular, TypeScript and MongoDB",
   "interests": "Web development",
   "current": [
-    {"repo": "ChizGame", "title": "ChizGame", "description": "", "tech": "C#"}
+    {"repo": "ChizGame", "title": "ChizGame", "description": "Download games and mods, find other players, and get guides and fixes for errors", "tech": ".NET 10 · Angular · MongoDB"}
   ],
   "future": [
     {"repo": "", "title": "Match Finder", "description": "Find friends, partners or teammates", "tech": ".NET 10 · Angular · MongoDB"},
