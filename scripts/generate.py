@@ -15,11 +15,39 @@ CONFIG = json.loads((ROOT / "profile.config.json").read_text(encoding="utf-8"))
 USER = CONFIG["username"]
 
 BG, BORDER, TEXT, MUTED, TRACK = "#0D1117", "#30363D", "#E6EDF3", "#8B949E", "#161B22"
-GREEN, BLUE, RED, PURPLE, YELLOW = "#16A34A", "#2563EB", "#DC2626", "#9333EA", "#EAB308"
+# ===== Section colours: change one line, the shades follow automatically =====
+GREEN = "#16A34A"   # contribution calendar and activity
+BLUE = "#2563EB"    # activity overview
+RED = "#DC2626"     # repository contributions
+PURPLE = "#9333EA"  # GitHub statistics
+YELLOW = "#EAB308"  # languages and tech stack
+
+# The three green charts. Replace GREEN with a code such as "#06B6D4" to change only that one.
+CALENDAR_COLOR = GREEN     # flat contribution calendar
+CALENDAR_3D_COLOR = GREEN  # 3D calendar
+GRAPH_COLOR = GREEN        # weekly and weekday graph
+# =============================================================================
+
+
+def shade(color, k):
+    """Darker version of a colour (k < 1)."""
+    return "#" + "".join(f"{int(int(color[i:i+2], 16) * k):02x}" for i in (1, 3, 5))
+
+
+def tint(color, k):
+    """Lighter version of a colour (k = share of white)."""
+    return "#" + "".join(f"{int(int(color[i:i+2], 16) * (1 - k) + 255 * k):02x}" for i in (1, 3, 5))
+
+
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
-LEVELS = {"NONE": "#1B222C", "FIRST_QUARTILE": "#0B4F27", "SECOND_QUARTILE": "#11733A",
-          "THIRD_QUARTILE": "#16A34A", "FOURTH_QUARTILE": "#4ADE80"}
-YELLOWS = ["#EAB308", "#FDE047", "#A16207", "#FEF08A", "#CA8A04", "#713F12"]
+
+
+def levels_for(color):
+    return {"NONE": "#1B222C", "FIRST_QUARTILE": shade(color, .5), "SECOND_QUARTILE": shade(color, .72),
+            "THIRD_QUARTILE": color, "FOURTH_QUARTILE": tint(color, .3)}
+
+
+YELLOWS = [YELLOW, tint(YELLOW, .3), shade(YELLOW, .68), tint(YELLOW, .6), shade(YELLOW, .85), shade(YELLOW, .48)]
 
 
 def text(x, y, s, size=13, fill=TEXT, weight=400, anchor="start"):
@@ -171,7 +199,7 @@ def stats(d):
         for i, (label, value) in enumerate(items):
             x, y = 20 + (i % 2) * 190, 128 + (i // 2) * 54
             body += (rect(x, y, 180, 46, TRACK, 8) + rect(x, y + 8, 3, 30, PURPLE, 1)
-                     + text(x + 14, y + 21, f"{value:,}", 17, "#C084FC", 700)
+                     + text(x + 14, y + 21, f"{value:,}", 17, tint(PURPLE, .35), 700)
                      + text(x + 14, y + 37, label, 11, MUTED))
     card("stats.svg", 410, 300, PURPLE, "GitHub Statistics", "public data", body)
 
@@ -217,13 +245,13 @@ def overview(d):
         pts = [(cx + dx * r * v / peak, cy + dy * r * v / peak) for _, v, dx, dy in axes]
         if total:
             body += (f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="{BLUE}" '
-                     f'fill-opacity="0.45" stroke="#60A5FA" stroke-width="2"/>')
+                     f'fill-opacity="0.45" stroke="{tint(BLUE, .3)}" stroke-width="2"/>')
             body += "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="{TEXT}"/>' for x, y in pts)
         pos = [(cx, 66, "middle"), (cx + r + 12, cy - 2, "start"),
                (cx, cy + r + 20, "middle"), (cx - r - 12, cy - 2, "end")]
         for (label, v, _, _), (x, y, anchor) in zip(axes, pos):
             pct = f"{round(100 * v / total)}%" if total else "0%"
-            body += text(x, y, f"{pct} · {v:,}", 13, "#60A5FA", 700, anchor) + text(x, y + 15, label, 11, MUTED, anchor=anchor)
+            body += text(x, y, f"{pct} · {v:,}", 13, tint(BLUE, .3), 700, anchor) + text(x, y + 15, label, 11, MUTED, anchor=anchor)
         body += text(20, 289, "Axis length is relative to the largest category", 10, MUTED)
     card("overview.svg", 410, 300, BLUE, "Activity Overview", "past year", body)
 
@@ -237,7 +265,7 @@ def repositories(d):
         body = text(20, 62, f'Contributed to {len(d["repos"])} public repositories', 12, MUTED)
         for i, (name, n) in enumerate(top):
             y = 87 + i * 39
-            body += (text(20, y, clip(name, 42), 12) + text(390, y, f"{n:,}", 12, "#F87171", 700, "end")
+            body += (text(20, y, clip(name, 42), 12) + text(390, y, f"{n:,}", 12, tint(RED, .3), 700, "end")
                      + rect(20, y + 7, 370, 7, TRACK, 3) + rect(20, y + 7, max(7, 370 * n / peak), 7, RED, 3))
         if len(d["repos"]) > 5:
             body += text(20, 287, f'and {len(d["repos"]) - 5} more', 11, MUTED)
@@ -245,8 +273,9 @@ def repositories(d):
 
 
 def calendar(d):
+    levels = levels_for(CALENDAR_COLOR)
     if not d:
-        card("calendar.svg", 840, 180, GREEN, "Contribution Calendar", "", pending(840, 180, GREEN))
+        card("calendar.svg", 840, 180, CALENDAR_COLOR, "Contribution Calendar", "", pending(840, 180, CALENDAR_COLOR))
         return
     body, last_month, last_x = "", None, -99
     for i, week in enumerate(d["weeks"]):
@@ -257,21 +286,18 @@ def calendar(d):
             last_x = x
         last_month = month.month
         for day in week:
-            body += rect(x, 68 + day["weekday"] * 14, 11.5, 11.5, LEVELS[day["contributionLevel"]], 2.5)
+            body += rect(x, 68 + day["weekday"] * 14, 11.5, 11.5, levels[day["contributionLevel"]], 2.5)
     body += "".join(text(20, 77 + n * 14, s, 10, MUTED) for n, s in ((1, "Mon"), (3, "Wed"), (5, "Fri")))
     body += text(690, 182, "Less", 10, MUTED) + "".join(
-        rect(718 + i * 15, 173, 11, 11, c, 2) for i, c in enumerate(LEVELS.values())) + text(796, 182, "More", 10, MUTED)
-    card("calendar.svg", 840, 195, GREEN, "Contribution Calendar",
+        rect(718 + i * 15, 173, 11, 11, c, 2) for i, c in enumerate(levels.values())) + text(796, 182, "More", 10, MUTED)
+    card("calendar.svg", 840, 195, CALENDAR_COLOR, "Contribution Calendar",
          f'{d["total"]:,} contributions in the past year', body)
 
 
-def shade(color, k):
-    return "#" + "".join(f"{int(int(color[i:i+2], 16) * k):02x}" for i in (1, 3, 5))
-
-
 def calendar_3d(d):
+    levels = levels_for(CALENDAR_3D_COLOR)
     if not d:
-        card("calendar-3d.svg", 840, 480, GREEN, "3D Contribution Calendar", "", pending(840, 480, GREEN))
+        card("calendar-3d.svg", 840, 480, CALENDAR_3D_COLOR, "3D Contribution Calendar", "", pending(840, 480, CALENDAR_3D_COLOR))
         return
     days = [(i, day) for i, week in enumerate(d["weeks"]) for day in week]
     peak = max((x["contributionCount"] for _, x in days), default=0) or 1
@@ -281,7 +307,7 @@ def calendar_3d(d):
         x = 30 + (w - wd) * hw + 7 * hw
         y = 125 + (w + wd) * hh
         h = 3 + (math.sqrt(n / peak) * 70 if n else 0)
-        c = LEVELS[day["contributionLevel"]]
+        c = levels[day["contributionLevel"]]
         a, b = hw * 0.92, hh * 0.92
         body += (f'<path fill="{shade(c, .55)}" d="M{x-a:.1f} {y-h:.1f}L{x:.1f} {y+b-h:.1f}V{y+b:.1f}L{x-a:.1f} {y:.1f}Z"/>'
                  f'<path fill="{shade(c, .75)}" d="M{x+a:.1f} {y-h:.1f}L{x:.1f} {y+b-h:.1f}V{y+b:.1f}L{x+a:.1f} {y:.1f}Z"/>'
@@ -299,14 +325,14 @@ def calendar_3d(d):
     for i, (label, value, note) in enumerate(facts):
         y = 62 + i * 58
         body += (text(815, y + 8, label, 11, MUTED, anchor="end")
-                 + text(815, y + 33, value, 22, "#4ADE80", 800, "end")
+                 + text(815, y + 33, value, 22, tint(CALENDAR_3D_COLOR, .3), 800, "end")
                  + text(815, y + 47, note, 10, MUTED, anchor="end"))
-    card("calendar-3d.svg", 840, 480, GREEN, "3D Contribution Calendar", "past year", body)
+    card("calendar-3d.svg", 840, 480, CALENDAR_3D_COLOR, "3D Contribution Calendar", "past year", body)
 
 
 def graph(d):
     if not d:
-        card("activity.svg", 840, 240, GREEN, "Contribution Activity", "", pending(840, 240, GREEN))
+        card("activity.svg", 840, 240, GRAPH_COLOR, "Contribution Activity", "", pending(840, 240, GRAPH_COLOR))
         return
     weekly = [sum(x["contributionCount"] for x in w) for w in d["weeks"]]
     peak = max(weekly) or 1
@@ -316,8 +342,8 @@ def graph(d):
     for f in (0, .5, 1):
         y = 200 - 125 * f
         body += f'<path d="M50 {y}H550" stroke="{BORDER}" stroke-dasharray="3 4"/>' + text(42, y + 4, round(peak * f), 10, MUTED, anchor="end")
-    body += (f'<polygon points="50,200 {line} 550,200" fill="{GREEN}" fill-opacity="0.25"/>'
-             f'<polyline points="{line}" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linejoin="round"/>'
+    body += (f'<polygon points="50,200 {line} 550,200" fill="{GRAPH_COLOR}" fill-opacity="0.25"/>'
+             f'<polyline points="{line}" fill="none" stroke="{tint(GRAPH_COLOR, .3)}" stroke-width="2" stroke-linejoin="round"/>'
              + text(50, 220, d["weeks"][0][0]["date"], 10, MUTED)
              + text(550, 220, d["weeks"][-1][-1]["date"], 10, MUTED, anchor="end"))
     by_day = [0] * 7
@@ -329,9 +355,9 @@ def graph(d):
     for i, (name, v) in enumerate(zip("Sun Mon Tue Wed Thu Fri Sat".split(), by_day)):
         y = 74 + i * 21
         body += (text(590, y + 9, name, 11, MUTED) + rect(622, y, 160, 11, TRACK, 3)
-                 + (rect(622, y, max(4, 160 * v / top), 11, GREEN, 3) if v else "")
+                 + (rect(622, y, max(4, 160 * v / top), 11, GRAPH_COLOR, 3) if v else "")
                  + text(820, y + 9, f"{v:,}", 11, TEXT, anchor="end"))
-    card("activity.svg", 840, 240, GREEN, "Contribution Activity", "past year", body)
+    card("activity.svg", 840, 240, GRAPH_COLOR, "Contribution Activity", "past year", body)
 
 
 def projects():
