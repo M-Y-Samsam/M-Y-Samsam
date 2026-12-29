@@ -1,0 +1,11 @@
+{
+  "username": "M-Y-Samsam",
+  "tagline": "Building with C#, .NET 10, Angular, TypeScript and MongoDB",
+  "interests": "[ Add your interests here ]",
+  "projects": [
+    { "repo": "", "title": "[ Project 1 ]", "description": "[ Add a short description ]", "tech": "[ Tech used ]" },
+    { "repo": "", "title": "[ Project 2 ]", "description": "[ Add a short description ]", "tech": "[ Tech used ]" },
+    { "repo": "", "title": "[ Project 3 ]", "description": "[ Add a short description ]", "tech": "[ Tech used ]" },
+    { "repo": "", "title": "[ Project 4 ]", "description": "[ Add a short description ]", "tech": "[ Tech used ]" }
+  ]
+}
