@@ -4,7 +4,7 @@
   "interests": "Web development",
   "projects": [
     { "repo": "", "title": "Match Finder", "description": "Find friends, partners or teammates", "tech": ".NET 10 · Angular · MongoDB" },
-    { "repo": "your-home", "title": "Your Home", "description": "Building management system", "tech": ".NET 10 · Angular · MongoDB" },
+    { "repo": "parham-mosavi/your-home", "title": "Your Home", "description": "Building management system", "tech": ".NET 10 · Angular · MongoDB" },
     { "repo": "", "title": "Plakan", "description": "Design and sales of building number plates", "tech": ".NET 10 · Angular · MongoDB" },
     { "repo": "", "title": "Musicore", "description": "A GitHub-like platform for sheet music", "tech": ".NET 10 · Angular · MongoDB" }
   ]
