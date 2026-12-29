@@ -4,13 +4,15 @@
   python scripts/space.py                 real data (needs GH_TOKEN)
   python scripts/space.py --placeholder   empty sky
 """
-import math, random, sys, textwrap
+import math, random, shutil, sys, tempfile, textwrap
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 import generate as g
 
-# Choose one: "dashboard", "space", "terminal", "ide", "light"
-THEME = "space"
+# Choose one: "dashboard", "space", "terminal", "ide", "game"
+THEME = "dashboard"       # theme on GitHub
+GITEA_THEME = "space"     # theme for the Gitea profile ("" = none)
 
 # ===== Colours: one line per part =====
 SKY_COLOR = "#070B1A"           # background of every picture
@@ -242,7 +244,8 @@ TERMINAL = {"bg": "#0C0F0A", "bar": "#1C2118", "text": "#D7E0D0", "dim": "#6B756
             "prompt": "#4ADE80", "key": "#FBBF24", "value": "#67E8F9"}
 IDE = {"bg": "#1E1E2E", "bar": "#181825", "text": "#CDD6F4", "dim": "#6C7086",
        "keyword": "#CBA6F7", "string": "#A6E3A1", "number": "#FAB387", "type": "#89B4FA"}
-LIGHT = {"bg": "#FFFFFF", "card": "#F6F5F2", "text": "#18181B", "dim": "#71717A", "accent": "#E11D48"}
+GAME = {"bg": "#12061F", "off": "#2A1745", "text": "#FFF7ED", "dim": "#A78BBF",
+        "pink": "#FF4D9D", "cyan": "#22D3EE", "yellow": "#FFD60A", "green": "#39FF88"}
 
 GROUPS = [("current", "Currently working on"), ("collaborations", "Collaborations"), ("future", "Future projects")]
 
@@ -406,60 +409,110 @@ def ide(d):
             row(img("ide-graph", "Contributions"))] + project_rows(d, card)
 
 
-# ---------------------------------------------------------------- light, minimal
-def light(d):
-    c, font = LIGHT, "Georgia,'Times New Roman',serif"
-    txt, dim, acc = c["text"], c["dim"], c["accent"]
+# ---------------------------------------------------------------- retro arcade
+def game(d):
+    c = GAME
+    txt, dim = c["text"], c["dim"]
 
-    def panel(name, h, body, label):
-        svg(name, 840, h, g.rect(0, 0, 840, h, c["bg"], 14) + body, label, font)
+    def box(name, w, h, color, body, title):
+        frame = (g.rect(0, 0, w, h, c["bg"]) + g.rect(6, 6, w - 12, h - 12, "none", 0, f'stroke="{color}" stroke-width="4"')
+                 + "".join(g.rect(x, y, 10, 10, c["bg"]) + g.rect(x + 2, y + 2, 6, 6, color)
+                           for x in (1, w - 11) for y in (1, h - 11)))
+        head = g.rect(22, 0, len(title) * 10.5 + 24, 24, color) + t(34, 17, title, 15, c["bg"], 800)
+        svg(name, w, h, frame + head + body, title, MONO)
 
-    def heading(s):
-        return g.rect(40, 30, 28, 4, acc) + t(40, 62, s, 22, txt, 700)
+    def blocks(x, y, share, color, n=30):
+        lit = max(1, round(n * share)) if share else 0
+        return "".join(g.rect(x + i * 14, y, 11, 14, color if i < lit else c["off"]) for i in range(n))
 
-    panel("light-hero", 230, g.rect(40, 36, 56, 6, acc) + t(40, 112, g.USER, 56, txt, 700)
-          + t(40, 152, clip(g.CONFIG["tagline"], 70), 18, txt) + t(40, 182, clip(g.CONFIG["interests"], 70), 14, dim), g.USER)
-    body = heading("Toolbox")
-    for i, (k, v) in enumerate(STACK):
-        y = 100 + i * 34
-        body += t(40, y, k, 14, dim) + t(220, y, v, 16, txt) + g.rect(40, y + 11, 760, 1, "#E4E4E7")
-    panel("light-tech", 230, body, "Tech stack")
-    body = heading("In numbers")
-    for i, (label, k) in enumerate([("commits, all time", "commits_all"), ("contributions, year", "total"),
-                                    ("pull requests", "prs"), ("public repositories", "public_repos")]):
-        x = 40 + i * 195
-        body += t(x, 138, value(d, k), 48, txt, 700) + t(x, 164, label, 13, dim)
-    x, key = 40, ""
-    tones = [acc, "#18181B", "#F59E0B", "#0EA5E9", "#A1A1AA"]
+    hero = (t(40, 80, "PLAYER 1", 15, c["yellow"], 800) + t(40, 132, g.USER, 46, txt, 800)
+            + t(40, 166, clip(g.CONFIG["tagline"], 62), 14, c["cyan"])
+            + t(40, 192, "interests: " + clip(g.CONFIG["interests"], 50), 12, dim)
+            + t(800, 192, "PRESS START ▶", 14, c["pink"], 800, "end"))
+    # an original little invader drawn from pixels
+    art = ["..#.....#..", "...#...#...", "..#######..", ".##.###.##.", "###########", "#.#######.#", "#.#.....#.#", "...##.##..."]
+    hero += "".join(g.rect(660 + x * 12, 50 + y * 12, 12, 12, c["green"])
+                    for y, line in enumerate(art) for x, p in enumerate(line) if p == "#")
+    box("game-hero", 840, 220, c["pink"], hero, "START SCREEN")
+
+    body, colors = "", [c["yellow"], c["cyan"], c["green"], c["pink"]]
+    for i, (group, items) in enumerate(g.TECH):
+        y = 52 + i * 48
+        body += t(34, y + 22, group, 13, colors[i], 800)
+        for k, (_, label) in enumerate(items):
+            x = 220 + k * 190
+            body += (g.rect(x, y, 176, 36, c["off"], 0, f'stroke="{colors[i]}" stroke-width="2"')
+                     + t(x + 88, y + 23, label, 14, txt, 700, "middle"))
+    box("game-inventory", 840, 260, c["yellow"], body, "INVENTORY")
+
+    body = ""
+    for i, (label, k) in enumerate([("COMMITS (ALL)", "commits_all"), ("COMMITS (YEAR)", "commits"),
+                                    ("PULL REQUESTS", "prs"), ("ISSUES", "issues"), ("REVIEWS", "reviews"),
+                                    ("REPOS", "public_repos"), ("STARS", "stars")]):
+        y = 58 + i * 30
+        body += (t(34, y, f"{i + 1}.", 14, dim) + t(72, y, label, 14, txt, 700)
+                 + t(376, y, value(d, k).rjust(6, "0"), 16, c["yellow"], 800, "end"))
+    box("game-scores", 410, 280, c["cyan"], body, "HIGH SCORES")
+    body = "" if shares(d) else t(205, 150, "no data yet", 13, dim, anchor="middle")
     for i, (name, s) in enumerate(shares(d)):
-        body += g.rect(x, 198, s * 760, 14, tones[i])
-        x += s * 760
-        key += g.rect(40 + i * 155, 232, 10, 10, tones[i], 5) + t(56 + i * 155, 242, f"{clip(name, 11)} {s * 100:.0f}%", 13, txt)
-    panel("light-stats", 270, body + key, "Statistics")
-    panel("light-graph", 210, heading("A year of work") + heat(d, 34, 84, 14.6, 11.5,
-          ["#F0EFEC", "#FECDD3", "#FB7185", "#E11D48", "#881337"], 6), "Contributions")
+        y = 50 + i * 44
+        body += (t(30, y, clip(name, 20), 13, txt, 700) + t(380, y, f"{s * 100:.1f}%", 13, c["green"], 800, "end")
+                 + blocks(30, y + 8, s, colors[i % 4], 25))
+    box("game-power", 410, 280, c["green"], body, "SKILL POWER")
+
+    greens = [c["off"], "#14532D", "#15803D", "#22C55E", "#86EFAC"]
+    body = heat(d, 34, 72, 14.6, 12, greens, 0) + t(34, 52, f"{value(d, 'total')} contributions this year", 13, c["green"], 800)
+    box("game-map", 840, 200, c["green"], body, "WORLD MAP")
 
     def card(name, group, p, note):
-        body = g.rect(0, 0, 410, 170, c["card"], 14) + t(24, 34, group.upper(), 10, acc, 700)
-        body += t(24, 64, clip(p["title"], 30), 22, txt, 700)
-        body += "".join(t(24, 90 + k * 18, s, 13, dim) for k, s in enumerate(wrap3(p.get("description", ""), 50)))
-        body += t(24, 152, clip(p.get("tech", ""), 36), 11, txt) + t(386, 152, note, 11, acc, 700, "end")
-        svg(name, 410, 170, body, p["title"], font)
+        key = name.split("-")[1]
+        color, label = {"current": (c["green"], "MAIN QUEST"), "collaborations": (c["cyan"], "CO-OP MODE"),
+                        "future": (c["pink"], "LOCKED QUEST")}[key]
+        body = t(30, 62, clip(p["title"], 28), 19, txt, 800)
+        body += "".join(t(30, 86 + k * 17, s, 11, dim) for k, s in enumerate(wrap3(p.get("description", ""), 50)))
+        body += t(30, 142, note, 12, c["yellow"], 800) + t(30, 162, clip(p.get("tech", ""), 46), 11, color, 700)
+        box(name, 410, 180, color, body, label)
 
-    return [row(img("light-hero", g.USER)), row(img("light-tech", "Tech stack")),
-            row(img("light-stats", "Statistics")), row(img("light-graph", "Contributions"))] + project_rows(d, card)
+    return [row(img("game-hero", g.USER)), row(img("game-inventory", "Tech stack")),
+            row(img("game-scores", "Statistics", 410), img("game-power", "Languages", 410)),
+            row(img("game-map", "Contributions"))] + project_rows(d, card)
+
+
+def draw(theme, data):
+    """Write README.md and assets/ for one theme under g.ROOT."""
+    global THEME
+    THEME = theme  # project card file names use it
+    themes = {"terminal": terminal, "ide": ide, "game": game}
+    if theme == "space":
+        render(data)
+    elif theme == "dashboard":
+        dashboard_readme()
+        g.render(data)
+    elif theme in themes:
+        (g.ROOT / "README.md").write_text("\n\n".join(themes[theme](data)) + "\n", encoding="utf-8")
+    else:
+        sys.exit(f"unknown theme: {theme}")
+
+
+def draw_gitea(data):
+    """A second theme in assets/gitea/, with a README that loads the pictures from GitHub."""
+    root, assets = g.ROOT, g.ASSETS
+    with tempfile.TemporaryDirectory() as tmp:
+        g.ROOT, g.ASSETS = Path(tmp), Path(tmp) / "assets"
+        g.ASSETS.mkdir()
+        draw(GITEA_THEME, data)
+        readme = (g.ROOT / "README.md").read_text(encoding="utf-8")
+        raw = f"https://raw.githubusercontent.com/{g.USER}/{g.USER}/main/assets/gitea/"
+        out = assets / "gitea"
+        shutil.copytree(g.ASSETS, out, dirs_exist_ok=True)
+        (out / "README.md").write_text(readme.replace('src="assets/', f'src="{raw}'), encoding="utf-8")
+    g.ROOT, g.ASSETS = root, assets
 
 
 if __name__ == "__main__":
-    themes = {"terminal": terminal, "ide": ide, "light": light}
-    if THEME not in ("dashboard", "space", *themes):
-        sys.exit(f"unknown THEME: {THEME}")
     data = None if "--placeholder" in sys.argv else g.fetch()
-    if THEME == "space":
-        render(data)
-    elif THEME == "dashboard":
-        dashboard_readme()
-        g.render(data)
-    else:
-        (g.ROOT / "README.md").write_text("\n\n".join(themes[THEME](data)) + "\n", encoding="utf-8")
-    print("Theme drawn:", THEME)
+    main_theme = THEME
+    draw(main_theme, data)
+    if GITEA_THEME:
+        draw_gitea(data)
+    print("Theme drawn:", main_theme, "| Gitea:", GITEA_THEME or "none")
