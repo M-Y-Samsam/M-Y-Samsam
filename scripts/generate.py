@@ -18,7 +18,7 @@ BG, BORDER, TEXT, MUTED, TRACK = "#0D1117", "#30363D", "#E6EDF3", "#8B949E", "#1
 # ===== Section colours: each section has its own line =====
 TECH_STACK_COLOR = "#EAB308"
 STATISTICS_COLOR = "#9333EA"
-LANGUAGES_COLOR = "#EAB308"
+LANGUAGES_COLOR = "#EC4899"
 ACTIVITY_OVERVIEW_COLOR = "#2563EB"
 REPOSITORIES_COLOR = "#DC2626"
 ACTIVITY_TITLE_COLOR = "#16A34A"
@@ -26,8 +26,21 @@ CALENDAR_COLOR = "#16A34A"
 CALENDAR_3D_COLOR = "#16A34A"
 ACTIVITY_GRAPH_COLOR = "#16A34A"
 CURRENT_PROJECTS_COLOR = "#06B6D4"
-FUTURE_PROJECTS_COLOR = "#8B949E"
+FUTURE_PROJECTS_COLOR = "#EAB308"
 COLLABORATIONS_COLOR = "#F97316"
+
+# Colour of each language in the ring. Add a line for any language you want to control.
+LANGUAGE_COLORS = {
+    "C#": "#9333EA",
+    "TypeScript": "#2563EB",
+    "JavaScript": "#EAB308",
+    "SCSS": "#EC4899",
+    "CSS": "#06B6D4",
+    "HTML": "#F97316",
+    "Python": "#16A34A",
+    "Other": "#8B949E",
+}
+EXTRA_LANGUAGE_COLORS = ["#14B8A6", "#DC2626", "#84CC16", "#A78BFA", "#F43F5E"]  # for unlisted languages
 # ==========================================================
 
 
@@ -49,7 +62,6 @@ def levels_for(color):
             "THIRD_QUARTILE": color, "FOURTH_QUARTILE": tint(color, .3)}
 
 
-YELLOWS = [LANGUAGES_COLOR, tint(LANGUAGES_COLOR, .3), shade(LANGUAGES_COLOR, .68), tint(LANGUAGES_COLOR, .6), shade(LANGUAGES_COLOR, .85), shade(LANGUAGES_COLOR, .48)]
 
 
 def text(x, y, s, size=13, fill=TEXT, weight=400, anchor="start"):
@@ -124,7 +136,7 @@ def fetch():
           followers{totalCount}
           repositories(ownerAffiliations:OWNER,privacy:PUBLIC,first:100,after:$cursor){
             totalCount pageInfo{hasNextPage endCursor}
-            nodes{isFork stargazerCount forkCount
+            nodes{name isFork stargazerCount forkCount
               languages(first:20,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}}
           contributionsCollection{contributionYears}}}""", login=USER, cursor=cursor)
         page = u["repositories"]
@@ -163,13 +175,15 @@ def fetch():
     for key, entries in year.items():
         if key.endswith("ByRepository"):
             for e in entries:
-                if not e["repository"]["isPrivate"]:  # never publish private repository names
+                repo = e["repository"]
+                # never publish private names; skip the profile repository itself
+                if not repo["isPrivate"] and repo["nameWithOwner"].lower() != f"{USER}/{USER}".lower():
                     n = e["repository"]["nameWithOwner"]
                     per_repo[n] = per_repo.get(n, 0) + e["contributions"]["totalCount"]
 
     langs = {}
     for r in repos:
-        if not r["isFork"]:
+        if not r["isFork"] and r["name"].lower() != USER.lower():
             for e in r["languages"]["edges"]:
                 langs[e["node"]["name"]] = langs.get(e["node"]["name"], 0) + e["size"]
 
@@ -239,15 +253,19 @@ def languages(d):
         if len(d["langs"]) > 5:
             items = items + [("Other", total - sum(v for _, v in items))]
         r, cx, cy = 68, 105, 165
-        circ, off, body = 2 * math.pi * r, 0.0, ""
+        angle, body, spare = -math.pi / 2, "", iter(EXTRA_LANGUAGE_COLORS)
         for i, (lang, v) in enumerate(items):
-            seg = circ * v / total
-            body += (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{YELLOWS[i]}" stroke-width="26" '
-                     f'stroke-dasharray="{seg:.2f} {circ - seg:.2f}" stroke-dashoffset="{-off:.2f}" '
-                     f'transform="rotate(-90 {cx} {cy})"/>')
-            off += seg
+            color = LANGUAGE_COLORS.get(lang) or next(spare, "#8B949E")
+            sweep = min(2 * math.pi * v / total, 2 * math.pi - 0.001)  # a full circle cannot be one arc
+            end = angle + sweep
+            body += (f'<path d="M{cx + r * math.cos(angle):.2f} {cy + r * math.sin(angle):.2f}'
+                     f'A{r} {r} 0 {int(sweep > math.pi)} 1 {cx + r * math.cos(end):.2f} {cy + r * math.sin(end):.2f}" '
+                     f'fill="none" stroke="{color}" stroke-width="26"/>'
+                     f'<path d="M{cx + (r - 13) * math.cos(angle):.2f} {cy + (r - 13) * math.sin(angle):.2f}'
+                     f'L{cx + (r + 13) * math.cos(angle):.2f} {cy + (r + 13) * math.sin(angle):.2f}" stroke="{BG}" stroke-width="2"/>')
+            angle = end
             y = 93 + i * 29
-            body += (rect(205, y - 10, 11, 11, YELLOWS[i], 3) + text(224, y, clip(lang, 16), 13)
+            body += (rect(205, y - 10, 11, 11, color, 3) + text(224, y, clip(lang, 16), 13)
                      + text(390, y, f"{100 * v / total:.1f}%", 13, MUTED, anchor="end"))
         body += (text(cx, cy + 2, len(d["langs"]), 24, TEXT, 800, "middle")
                  + text(cx, cy + 20, "languages", 11, MUTED, anchor="middle")
