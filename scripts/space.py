@@ -4,15 +4,20 @@
   python scripts/space.py                 real data (needs GH_TOKEN)
   python scripts/space.py --placeholder   empty sky
 """
-import math, random, shutil, sys, tempfile, textwrap
+import math, random, re, shutil, sys, tempfile, textwrap
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 import generate as g
 
-# Choose one: "dashboard", "space", "terminal", "ide", "game", "blueprint", "music", "synthwave"
+# Choose one: "dashboard", "space", "terminal", "ide", "game", "blueprint", "synthwave",
+# "forest", "city", "ocean", "heartbeat", "construction", "fireworks"
 THEME = "dashboard"       # theme on GitHub
 GITEA_THEME = "space"     # theme for the Gitea profile ("" = none)
+# Activity picture: "theme" (the theme's own), "forest", "city", "ocean",
+# "heartbeat", "construction", "fireworks"
+ACTIVITY_STYLE = "theme"        # on GitHub
+GITEA_ACTIVITY_STYLE = "theme"  # on Gitea
 
 # ===== Colours: one line per part =====
 SKY_COLOR = "#070B1A"           # background of every picture
@@ -249,8 +254,6 @@ GAME = {"bg": "#12061F", "off": "#2A1745", "text": "#FFF7ED", "dim": "#A78BBF",
 
 BLUEPRINT = {"bg": "#0B2A4A", "line": "#BFE3FF", "accent": "#FFD166", "text": "#FFFFFF", "dim": "#9FC2E0",
              "titles": ["MATERIALS", "MEASUREMENTS", "LANGUAGE ELEVATION", "SITE LOG"]}
-MUSIC = {"bg": "#17121F", "gold": "#F5B942", "rose": "#F06C8F", "teal": "#4FD1C5", "text": "#F7F0E3",
-         "dim": "#A89BB5", "titles": ["Instruments", "Liner Notes", "Equalizer", "Practice Diary"]}
 SYNTH = {"bg": "#1A0B2E", "pink": "#FF4FA3", "cyan": "#2DE2E6", "sun": "#FFC857", "text": "#FDF4FF",
          "dim": "#B79BD6", "titles": ["GEAR", "THE NUMBERS", "LANGUAGES", "NIGHT SHIFTS"]}
 
@@ -490,7 +493,43 @@ STATS_LIST = [("commits, all time", "commits_all"), ("commits, year", "commits")
               ("public repos", "public_repos")]
 
 
-def simple_theme(d, prefix, font, frame, heading, c, accents, greens, hero_art, chart):
+# ---------------------------------------------------------------- one small symbol per theme
+def motif(kind, x, y, s, color, i=0):
+    """Theme symbol centred on (x, y), about 2*s wide."""
+    if kind == "forest":
+        return g.rect(x - s * .12, y + s * .45, s * .24, s * .5, FOREST["trunk"]) + "".join(
+            f'<path d="M{x - s * w:.1f} {y + s * b:.1f}L{x:.1f} {y + s * a:.1f}L{x + s * w:.1f} {y + s * b:.1f}Z" fill="{color}"/>'
+            for a, b, w in ((-.35, .55, .8), (-.7, .1, .65), (-1, -.35, .5)))
+    if kind == "city":
+        return g.rect(x - s * .55, y - s, s * 1.1, s * 2, color, 2, 'opacity=".35"') + "".join(
+            g.rect(x - s * .35 + a * s * .45, y - s * .75 + b * s * .45, s * .25, s * .28, color)
+            for a in range(2) for b in range(4) if (a + b + i) % 4)
+    if kind == "ocean":
+        return (f'<ellipse cx="{x + s * .15:.1f}" cy="{y}" rx="{s * .75:.1f}" ry="{s * .48:.1f}" fill="{color}"/>'
+                f'<path d="M{x - s * .45:.1f} {y}l{-s * .55:.1f} {-s * .45:.1f}v{s * .9:.1f}z" fill="{color}"/>'
+                + circle(x + s * .5, y - s * .12, max(1, s * .1), OCEAN["sea"]))
+    if kind == "heartbeat":
+        return (f'<path d="M{x - s} {y}h{s * .55:.1f}l{s * .2:.1f} {-s * .8:.1f}l{s * .3:.1f} {s * 1.5:.1f}l{s * .25:.1f} '
+                f'{-s * .7:.1f}h{s * .7:.1f}" fill="none" stroke="{color}" stroke-width="{max(1.5, s * .13):.1f}" stroke-linejoin="round"/>')
+    if kind == "construction":
+        w, h = s * .95, s * .55
+        return "".join(g.rect(bx, by, w, h, color, 2) for bx, by in (
+            (x - s, y + s * .1), (x + s * .05, y + s * .1), (x - w / 2, y - h)))
+    if kind == "fireworks":
+        return circle(x, y, s * .12, color) + "".join(
+            f'<path d="M{x + s * .35 * math.cos(a):.1f} {y + s * .35 * math.sin(a):.1f}L{x + s * math.cos(a):.1f} '
+            f'{y + s * math.sin(a):.1f}" stroke="{color}" stroke-width="{max(1.5, s * .11):.1f}" stroke-linecap="round"/>'
+            for a in (k * math.pi / 5 for k in range(10)))
+    if kind == "blueprint":  # a drafting target with dimension ticks
+        return (circle(x, y, s * .7, "none", f'stroke="{color}" stroke-width="1.5"')
+                + f'<path d="M{x - s} {y}h{s * 2}M{x} {y - s}v{s * 2}" stroke="{color}" stroke-width="1"/>')
+    if kind == "synthwave":  # a striped sunset
+        return circle(x, y, s * .85, color) + "".join(
+            g.rect(x - s, y + s * k, s * 2, s * .09 + k * s * .1, SYNTH["bg"]) for k in (.05, .35, .65))
+    return ""
+
+
+def simple_theme(d, prefix, font, frame, heading, c, accents, greens, hero_art, chart, activity=None):
     """Hero, tools, numbers, one signature chart, calendar and project cards in one visual style."""
     def panel(name, h, body, label, w=840):
         svg(f"{prefix}-{name}", w, h, frame(w, h) + body, label, font)
@@ -500,21 +539,29 @@ def simple_theme(d, prefix, font, frame, heading, c, accents, greens, hero_art, 
           + t(40, 142, clip(g.CONFIG["tagline"], 60), 14, accents[0])
           + t(40, 170, clip(g.CONFIG["interests"], 56), 12, dim), g.USER)
     body = heading(c["titles"][0])
-    for i, (group, v) in enumerate(STACK):
-        y = 82 + i * 32
-        body += t(40, y, group, 13, accents[i % len(accents)], 700) + t(250, y, v, 15, txt)
-    panel("tech", 210, body, "Tech stack")
+    for col, (group, items) in enumerate(g.TECH):
+        x, color = 135 + col * 190, accents[col % len(accents)]
+        body += t(x, 76, group.title(), 13, color, 800, "middle")
+        for i, (_, label) in enumerate(items):
+            y = 112 + i * 40
+            body += motif(prefix, x - 58, y - 5, 13, color, i) + t(x - 34, y, label, 14, txt)
+    panel("tech", 225, body, "Tech stack")
     body = heading(c["titles"][1])
     for i, (label, k) in enumerate(STATS_LIST):
         x = 130 + i * 193
-        body += t(x, 118, value(d, k), 42, accents[i % len(accents)], 800, "middle") + t(x, 144, label, 12, dim, anchor="middle")
-    panel("stats", 170, body, "Statistics")
+        color = accents[i % len(accents)]
+        body += motif(prefix, x, 92, 30, color, i)
+        body += t(x, 166, value(d, k), 38, color, 800, "middle") + t(x, 190, label, 12, dim, anchor="middle")
+    panel("stats", 212, body, "Statistics")
     panel("languages", 290, heading(c["titles"][2]) + chart(d), "Languages")
-    panel("calendar", 200, heading(c["titles"][3]) + t(800, 36, f"{value(d, 'total')} this year", 12, dim, anchor="end")
-          + heat(d, 34, 66, 14.6, 11.5, greens, 2), "Contributions")
+    if activity:
+        activity(d, f"{prefix}-calendar")
+    else:
+        panel("calendar", 200, heading(c["titles"][3]) + t(800, 36, f"{value(d, 'total')} this year", 12, dim, anchor="end")
+              + heat(d, 34, 66, 14.6, 11.5, greens, 2), "Contributions")
 
     def card(name, group, p, note):
-        body = frame(410, 180) + t(24, 34, group.upper(), 10, accents[1], 700) + t(24, 66, clip(p["title"], 28), 20, txt, 800)
+        body = frame(410, 180) + motif(prefix, 366, 48, 24, accents[0], len(name)) + t(24, 34, group.upper(), 10, accents[1], 700) + t(24, 66, clip(p["title"], 28), 20, txt, 800)
         body += "".join(t(24, 92 + k * 17, s, 11, dim) for k, s in enumerate(wrap3(p.get("description", ""), 50)))
         body += t(24, 160, clip(p.get("tech", ""), 36), 11, accents[0]) + t(386, 160, note, 11, accents[2], 700, "end")
         svg(name, 410, 180, body, p["title"], font)
@@ -553,37 +600,6 @@ def blueprint(d):
     return simple_theme(d, "blueprint", MONO, frame, heading, c, [accent, line, accent, line], greens, art, chart)
 
 
-def music(d):
-    c = MUSIC
-    gold, rose, teal = c["gold"], c["rose"], c["teal"]
-
-    def frame(w, h):
-        staff = "".join(f'<path d="M0 {h - 30 + i * 5}H{w}" stroke="{c["text"]}" stroke-opacity=".08"/>' for i in range(5))
-        return g.rect(0, 0, w, h, c["bg"], 18) + staff
-
-    def heading(s):
-        return t(28, 36, "♪ " + s, 17, gold, 700)
-
-    art = circle(700, 115, 92, "#050505") + "".join(
-        circle(700, 115, r, "none", 'stroke="#FFFFFF" stroke-opacity=".12"') for r in range(42, 90, 9))
-    art += circle(700, 115, 32, rose) + circle(700, 115, 5, c["bg"])
-
-    def chart(d):  # an equalizer: one column of blocks per language
-        body = "" if shares(d) else t(420, 160, "no data yet", 13, c["dim"], anchor="middle")
-        tones = [gold, rose, teal]
-        for i, (name, s) in enumerate(shares(d)):
-            x, lit = 80 + i * 150, max(1, round(s * 18))
-            body += "".join(g.rect(x, 232 - k * 9.5, 74, 7, tones[i % 3], 3, "" if k < lit else 'opacity=".12"')
-                            for k in range(18))
-            body += t(x + 37, 258, clip(name, 14), 12, c["text"], 700, "middle")
-            body += t(x + 37, 274, f"{s * 100:.1f}%", 11, c["dim"], anchor="middle")
-        return body
-
-    greens = ["#2A2233", "#5B3A2E", "#9A6428", "#D99A2B", "#FFD97A"]
-    font = "Georgia,'Times New Roman',serif"
-    return simple_theme(d, "music", font, frame, heading, c, [gold, rose, teal, gold], greens, art, chart)
-
-
 def synthwave(d):
     c = SYNTH
     pink, cyan, sun = c["pink"], c["cyan"], c["sun"]
@@ -612,12 +628,303 @@ def synthwave(d):
     return simple_theme(d, "synthwave", MONO, frame, heading, c, [pink, cyan, sun, pink], greens, art, chart)
 
 
-def draw(theme, data):
+# ---------------------------------------------------------------- animated activity styles
+FOREST = {"sky": "#08131F", "ground": "#14301F", "trunk": "#7C4A2D", "leaf": ["#166534", "#16A34A", "#4ADE80"], "moon": "#FEF3C7"}
+CITY = {"sky": "#0B1026", "building": "#1C2448", "dark": "#2A335C", "light": "#FFD166", "moon": "#E2E8F0"}
+MOTION = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+
+
+def animated(name, h, bg, css, body, title, note, color):
+    svg(name, 840, h, f"<style>{css}{MOTION}</style>" + g.rect(0, 0, 840, h, bg, 16) + body
+        + t(26, 34, title, 16, color, 800) + t(814, 34, note, 12, color, anchor="end"), title, MONO)
+
+
+def weekly(d):
+    return [sum(x["contributionCount"] for x in w) for w in d["weeks"]] if d else [0] * 53
+
+
+def total_note(d):
+    return f"{value(d, 'total')} contributions this year" if d else "waiting for the first run"
+
+
+def forest(d, name):
+    c, weeks = FOREST, weekly(d)
+    peak = max(weeks) or 1
+    css = (".s{animation:s 4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}"
+           "@keyframes s{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}")
+    body = circle(720, 80, 26, c["moon"]) + circle(709, 72, 22, c["sky"])
+    half = (len(weeks) + 1) // 2
+    for r, ground in enumerate((205, 350)):
+        body += g.rect(20, ground, 800, 8, c["ground"], 4)
+        for i, n in enumerate(weeks[r * half:(r + 1) * half]):
+            x = 36 + i * 29.5
+            if not n:  # quiet week: a tuft of grass
+                body += f'<path d="M{x - 4} {ground}l2 -7l2 5l2 -8l2 10z" fill="{c["leaf"][0]}"/>'
+                continue
+            k = math.sqrt(n / peak)
+            h, w = 30 + 80 * k, 8 + 8 * k
+            tree = g.rect(x - 2, ground - h * .35, 4, h * .35, c["trunk"])
+            for level, shade_ in enumerate(c["leaf"]):
+                base, top, wide = ground - h * (.22 + .2 * level), ground - h * (.62 + .19 * level), w * (1.35 - .25 * level)
+                tree += f'<path d="M{x - wide:.1f} {base:.1f}L{x:.1f} {top:.1f}L{x + wide:.1f} {base:.1f}Z" fill="{shade_}"/>'
+            body += f'<g class="s" style="animation-delay:-{i % 7 * .6:.1f}s">{tree}</g>'
+    body += t(26, 378, "one tree per week · taller = more work · grass = quiet week", 11, c["leaf"][2])
+    animated(name, 395, c["sky"], css, body, "Contribution Forest", total_note(d), c["leaf"][2])
+
+
+def night_city(d, name):
+    c, weeks = CITY, weekly(d)
+    css = (".w{animation:w 3s steps(1) infinite}@keyframes w{0%,86%{opacity:1}87%,100%{opacity:.25}}"
+           ".m{animation:m 9s ease-in infinite;opacity:0}@keyframes m{0%,85%{opacity:0;transform:translate(0,0)}"
+           "87%{opacity:1}100%{opacity:0;transform:translate(-220px,90px)}}")
+    rnd = random.Random("city")
+    body = "".join(circle(rnd.uniform(10, 830), rnd.uniform(48, 190), rnd.choice([.7, 1, 1.5]), c["moon"], 'opacity=".5"')
+                   for _ in range(70))
+    body += circle(100, 92, 24, c["moon"]) + f'<g class="m">{g.rect(700, 60, 34, 2, c["moon"], 1)}</g>'
+    ground = 345
+    for i, n in enumerate(weeks):
+        x = 22 + i * 15.05
+        rows = min(30, max(2, math.ceil(n / 2) + 1))
+        h = rows * 8 + 8
+        body += g.rect(x, ground - h, 13, h, c["building"], 1)
+        lit = min(n, rows * 2)
+        for k in range(rows * 2):  # windows light up from the street upwards, one per contribution
+            wx, wy = x + 2 + (k % 2) * 5, ground - 10 - (k // 2) * 8
+            extra = f'class="w" style="animation-delay:-{(i * 7 + k) % 30 * .1:.1f}s"' if k < lit and (i + k) % 9 == 0 else ""
+            body += g.rect(wx, wy, 4, 5, c["light"] if k < lit else c["dark"], 0, extra)
+    body += g.rect(20, ground, 800, 4, c["dark"]) + t(26, 372, "one building per week · one lit window per contribution (max 60)", 11, c["moon"])
+    animated(name, 390, c["sky"], css, body, "Night City", total_note(d), c["light"])
+
+
+# ---------------------------------------------------------------- more animated activity styles
+OCEAN = {"sea": "#03263A", "bg": "#03263A", "text": "#ECFEFF", "dim": "#7FB7C9", "sand": "#C9A86A", "weed": "#10B981",
+         "foam": "#67E8F9", "fish": ["#FBBF24", "#FB7185", "#67E8F9", "#A78BFA"],
+         "titles": ["GEAR ON BOARD", "DEPTH GAUGE", "WHAT'S IN THE NET"]}
+PULSE = {"bg": "#04110C", "grid": "#0F3D2B", "line": "#34F5A0", "alert": "#FF5C7A", "text": "#E8FFF4", "dim": "#6FA88C",
+         "amber": "#FFD166", "titles": ["EQUIPMENT", "VITAL SIGNS", "BLOOD TEST"]}
+BUILD = {"bg": "#1C1917", "brick": ["#C2410C", "#EA580C", "#9A3412"], "steel": "#A8A29E", "yellow": "#FACC15",
+         "text": "#FAFAF9", "dim": "#A8A29E", "titles": ["TOOLBOX", "SITE REPORT", "MATERIALS USED"]}
+FIRE = {"bg": "#0D0716", "text": "#FFF8F0", "dim": "#9D8CB8",
+        "sparks": ["#FF4D6D", "#FFD60A", "#4CC9F0", "#80ED99", "#C77DFF"],
+        "titles": ["THE LINEUP", "COUNTDOWN", "COLOURS IN THE SKY"]}
+
+
+def ocean_style(d, name):
+    c, weeks = OCEAN, weekly(d)
+    peak = max(weeks) or 1
+    css = (".f{animation:f 7s ease-in-out infinite alternate}@keyframes f{from{transform:translateX(-14px)}to{transform:translateX(14px)}}"
+           ".b{animation:b 6s linear infinite}@keyframes b{from{transform:translateY(0);opacity:.7}to{transform:translateY(-230px);opacity:0}}")
+    rnd = random.Random("sea")
+    body = "".join(f'<circle class="b" style="animation-delay:-{rnd.uniform(0, 6):.1f}s" cx="{rnd.uniform(20, 820):.0f}" '
+                   f'cy="330" r="{rnd.uniform(2, 5):.1f}" fill="none" stroke="{c["foam"]}"/>' for _ in range(16))
+    body += "".join(f'<path d="M{x} 352q-12 -22 0 -40t0 -40" fill="none" stroke="{c["weed"]}" stroke-width="5" '
+                    'stroke-linecap="round" opacity=".7"/>' for x in (40, 66, 300, 560, 780, 804))
+    body += g.rect(0, 348, 840, 20, c["sand"], 0)
+    active = [(i, n) for i, n in enumerate(weeks) if n]
+    for k, (i, n) in enumerate(active):  # later weeks swim further right
+        x, y = 50 + i * 14, 80 + (i * 67) % 230
+        s, color, way = 7 + 15 * math.sqrt(n / peak), c["fish"][k % 4], 1 if k % 2 else -1
+        body += (f'<g class="f" style="animation-delay:-{k % 9 * .8:.1f}s">'
+                 f'<ellipse cx="{x}" cy="{y}" rx="{s:.1f}" ry="{s * .6:.1f}" fill="{color}"/>'
+                 f'<path d="M{x - way * s * .8:.1f} {y}l{-way * s * .8:.1f} {-s * .55:.1f}v{s * 1.1:.1f}z" fill="{color}"/>'
+                 + circle(x + way * s * .5, y - s * .12, max(1.2, s * .11), c["sea"]) + "</g>")
+    body += t(26, 385, "one fish per active week · bigger = more work · left is older", 11, c["foam"])
+    animated(name, 398, c["sea"], css, body, "Commit Ocean", total_note(d), c["foam"])
+
+
+def heartbeat_style(d, name):
+    c, weeks = PULSE, weekly(d)
+    peak = max(weeks) or 1
+    css = (".h{stroke-dasharray:1000;animation:h 6s linear infinite}@keyframes h{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}}"
+           ".o{animation:o 1s ease-in-out infinite}@keyframes o{50%{opacity:.25}}")
+    body = "".join(f'<path d="M{x} 52V300" stroke="{c["grid"]}"/>' for x in range(30, 831, 25))
+    body += "".join(f'<path d="M30 {y}H830" stroke="{c["grid"]}"/>' for y in range(52, 301, 31))
+    base, path = 230, "M30 230"
+    for i, n in enumerate(weeks):  # one beat per week
+        x, k = 30 + i * 15.09, math.sqrt(n / peak)
+        path += (f"L{x + 4:.1f} {base}L{x + 6:.1f} {base + 26 * k:.1f}L{x + 8:.1f} {base - 165 * k:.1f}"
+                 f"L{x + 11:.1f} {base + 34 * k:.1f}L{x + 13:.1f} {base}" if n else f"L{x + 15:.1f} {base}")
+    path += "L830 230"
+    body += (f'<path d="{path}" fill="none" stroke="{c["line"]}" stroke-opacity=".5" stroke-width="2"/>'
+             f'<path class="h" pathLength="1000" d="{path}" fill="none" stroke="{c["line"]}" stroke-width="2.5"/>')
+    active = sum(1 for n in weeks if n)
+    body += (f'<g class="o">{circle(40, 328, 7, c["alert"])}</g>' + t(56, 333, f"{active} active weeks · best week: {max(weeks)}", 13, c["alert"], 700)
+             + t(814, 333, "one beat per active week · taller = more work", 11, c["dim"], anchor="end"))
+    animated(name, 350, c["bg"], css, body, "Heartbeat Monitor", total_note(d), c["line"])
+
+
+def construction_style(d, name):
+    c, weeks = BUILD, weekly(d)
+    peak = max(weeks) or 1
+    css = (".d{animation:d .7s ease-out backwards}@keyframes d{from{transform:translateY(-40px)}}"
+           ".c{animation:c 6s ease-in-out infinite alternate}@keyframes c{from{transform:translateX(0)}to{transform:translateX(-260px)}}")
+    ground, body = 330, ""
+    for i, n in enumerate(weeks):  # a column of bricks per week, dropped in week order
+        x = 24 + i * 14.95
+        for k in range(math.ceil(22 * n / peak)):
+            body += (f'<g class="d" style="animation-delay:{i * .05 + k * .02:.2f}s">'
+                     + g.rect(x, ground - (k + 1) * 9, 13, 8, c["brick"][(i + k) % 3], 1) + "</g>")
+    body += g.rect(20, ground, 800, 5, c["steel"])
+    body += (f'<path d="M20 62H820" stroke="{c["yellow"]}" stroke-width="6"/>'
+             f'<path d="M20 62l20 14 20 -14" fill="none" stroke="{c["yellow"]}"/>'
+             f'<g class="c"><path d="M660 62V104" stroke="{c["steel"]}" stroke-width="2"/>'
+             + g.rect(645, 104, 30, 14, c["brick"][1], 2) + g.rect(650, 56, 20, 10, c["steel"], 2) + "</g>")
+    body += t(26, 358, "one column per week · taller = more work" if d else "waiting for the first delivery", 11, c["yellow"])
+    animated(name, 372, c["bg"], css, body, "Under Construction", total_note(d), c["yellow"])
+
+
+def fireworks_style(d, name):
+    c, weeks = FIRE, weekly(d)
+    peak = max(weeks) or 1
+    css = (".k{animation:k 3.2s ease-out infinite;transform-box:fill-box;transform-origin:center}"
+           "@keyframes k{0%{transform:scale(.15);opacity:0}15%{opacity:1}55%{transform:scale(1);opacity:1}100%{transform:scale(1.12);opacity:.35}}")
+    body = ""
+    for i, n in enumerate(weeks):
+        if not n:
+            continue
+        x, y = 46 + i * 14.4, 90 + (i * 83) % 170
+        r, color, rays = 9 + 30 * math.sqrt(n / peak), c["sparks"][i % 5], min(16, 6 + n // 2)
+        burst = circle(x, y, 2.5, color)
+        for k in range(rays):
+            a = 2 * math.pi * k / rays
+            burst += (f'<path d="M{x + r * .35 * math.cos(a):.1f} {y + r * .35 * math.sin(a):.1f}L{x + r * math.cos(a):.1f} '
+                      f'{y + r * math.sin(a):.1f}" stroke="{color}" stroke-width="2" stroke-linecap="round"/>'
+                      + circle(x + r * 1.2 * math.cos(a), y + r * 1.2 * math.sin(a), 1.4, color))
+        body += f'<g class="k" style="animation-delay:-{(i * 7) % 32 * .1:.1f}s">{burst}</g>'
+    body += g.rect(0, 318, 840, 2, c["dim"], 0, 'opacity=".4"')
+    body += t(26, 345, "one firework per active week · bigger = more work · left is older", 11, c["dim"])
+    animated(name, 360, c["bg"], css, body, "Commit Fireworks", total_note(d), c["sparks"][1])
+
+
+# ---------------------------------------------------------------- matching themes (a full set each)
+def lang_columns(d, c, draw_one):
+    body = "" if shares(d) else t(420, 160, "no data yet", 13, c["dim"], anchor="middle")
+    for i, (name, s) in enumerate(shares(d)):
+        x = 100 + i * 160
+        body += draw_one(i, x, s) + t(x, 262, clip(name, 14), 12, c["text"], 700, "middle")
+        body += t(x, 278, f"{s * 100:.1f}%", 11, c["dim"], anchor="middle")
+    return body
+
+
+def themed(d, prefix, c, accents, edge, art, column, activity):
+    def frame(w, h):
+        return g.rect(0, 0, w, h, c["bg"], 16) + g.rect(2, 2, w - 4, h - 4, "none", 15, f'stroke="{edge}" stroke-opacity=".6" stroke-width="2"')
+
+    def heading(s):
+        return t(28, 36, s, 16, accents[0], 800) + g.rect(28, 46, 60, 3, accents[1], 1)
+
+    return simple_theme(d, prefix, MONO, frame, heading, c, accents, None, art,
+                        lambda data: lang_columns(data, c, column), activity)
+
+
+def forest_theme(d):
+    f = FOREST
+    c = {"bg": f["sky"], "text": "#F0FDF4", "dim": "#86A894", "titles": ["RANGER KIT", "FIELD NOTES", "SPECIES"]}
+    leaf = f["leaf"]
+
+    def tree(x, base, h, w):
+        return g.rect(x - 4, base - h * .3, 8, h * .3, f["trunk"]) + "".join(
+            f'<path d="M{x - w * (1 - .2 * k):.1f} {base - h * (.2 + .22 * k):.1f}L{x} {base - h * (.62 + .19 * k):.1f}'
+            f'L{x + w * (1 - .2 * k):.1f} {base - h * (.2 + .22 * k):.1f}Z" fill="{leaf[k]}"/>' for k in range(3))
+
+    art = circle(770, 58, 24, f["moon"]) + tree(620, 205, 100, 30) + tree(690, 205, 150, 40) + tree(760, 205, 115, 33)
+    art += g.rect(580, 205, 220, 6, f["ground"], 3)
+    return themed(d, "forest", c, [leaf[2], f["moon"], leaf[1], leaf[2]], leaf[0], art,
+                  lambda i, x, s: tree(x, 240, 40 + 140 * s, 16 + 22 * s), forest)
+
+
+def city_theme(d):
+    n = CITY
+    c = {"bg": n["sky"], "text": "#F8FAFC", "dim": "#94A3B8", "titles": ["CITY SERVICES", "CENSUS", "DISTRICTS"]}
+
+    def tower(x, base, w, h):
+        return g.rect(x - w / 2, base - h, w, h, n["building"], 2) + "".join(
+            g.rect(x - w / 2 + 6 + a * 12, base - h + 8 + b * 12, 6, 7, n["light"] if (a + b) % 3 else n["dark"])
+            for a in range(int((w - 8) // 12)) for b in range(int((h - 8) // 12)))
+
+    art = circle(590, 62, 20, n["moon"]) + tower(640, 208, 46, 100) + tower(700, 208, 54, 156) + tower(766, 208, 46, 120)
+    return themed(d, "city", c, [n["light"], n["moon"], "#60A5FA", n["light"]], n["dark"], art,
+                  lambda i, x, s: tower(x, 240, 54, max(20, 180 * s)), night_city)
+
+
+def ocean_theme(d):
+    c = OCEAN
+    fish = c["fish"]
+    art = "".join(circle(x, y, r, "none", f'stroke="{c["foam"]}" stroke-width="2"') for x, y, r in
+                  ((760, 60, 12), (738, 100, 7), (772, 128, 5)))
+    art += (f'<ellipse cx="660" cy="125" rx="62" ry="38" fill="{fish[0]}"/><path d="M604 125l-38 -30v60z" fill="{fish[0]}"/>'
+            + circle(694, 114, 6, c["bg"]))
+    return themed(d, "ocean", c, [c["foam"], fish[0], fish[1], fish[3]], c["foam"], art,
+                  lambda i, x, s: circle(x, 150, 16 + 60 * math.sqrt(s), fish[i % 4], 'fill-opacity=".8"')
+                  + circle(x - 8, 138, 5, "#FFFFFF", 'opacity=".5"'), ocean_style)
+
+
+def heartbeat_theme(d):
+    c = PULSE
+    art = f'<path d="M560 125h60l12 -20 14 20h16l16 -78 20 130 16 -52h20l14 -22 12 22h20" fill="none" stroke="{c["line"]}" stroke-width="4" stroke-linejoin="round"/>'
+    tones = [c["line"], c["alert"], c["amber"]]
+
+    def column(i, x, s):
+        return (g.rect(x - 18, 70, 36, 170, "none", 18, f'stroke="{c["grid"]}" stroke-width="3"')
+                + g.rect(x - 13, 235 - max(26, 160 * s), 26, max(26, 160 * s), tones[i % 3], 13))
+
+    return themed(d, "heartbeat", c, [c["line"], c["alert"], c["amber"], c["line"]], c["line"], art, column, heartbeat_style)
+
+
+def construction_theme(d):
+    c = BUILD
+    brick = c["brick"]
+    art = "".join(g.rect(580 + col * 44 + (row_ % 2) * 22, 186 - row_ * 22, 40, 18, brick[(row_ + col) % 3], 2)
+                  for row_ in range(6) for col in range(5 - row_ // 2))
+    art += f'<path d="M560 36H800M780 36V70" stroke="{c["yellow"]}" stroke-width="6"/>'
+
+    def column(i, x, s):
+        return "".join(g.rect(x - 30, 232 - k * 12, 60, 10, brick[(i + k) % 3], 2) for k in range(max(1, round(s * 15))))
+
+    return themed(d, "construction", c, [c["yellow"], brick[1], c["steel"], c["yellow"]], c["yellow"], art, column, construction_style)
+
+
+def fireworks_theme(d):
+    c = FIRE
+    sparks = c["sparks"]
+
+    def burst(x, y, r, color):
+        return circle(x, y, 4, color) + "".join(
+            f'<path d="M{x + r * .35 * math.cos(a):.1f} {y + r * .35 * math.sin(a):.1f}L{x + r * math.cos(a):.1f} '
+            f'{y + r * math.sin(a):.1f}" stroke="{color}" stroke-width="3" stroke-linecap="round"/>'
+            for a in (k * math.pi / 7 for k in range(14)))
+
+    art = burst(690, 100, 66, sparks[0]) + burst(600, 62, 34, sparks[2]) + burst(770, 170, 38, sparks[1])
+    return themed(d, "fireworks", c, [sparks[1], sparks[0], sparks[2], sparks[4]], sparks[4], art,
+                  lambda i, x, s: burst(x, 150, 22 + 55 * math.sqrt(s), sparks[i % 5]), fireworks_style)
+
+
+STYLES = {"forest": forest, "city": night_city, "ocean": ocean_style, "heartbeat": heartbeat_style,
+          "construction": construction_style, "fireworks": fireworks_style}
+THEME_ACTIVITY = r'<img src="assets/(?:space-galaxy|terminal-graph|ide-graph|game-map|blueprint-calendar|synthwave-calendar|forest-calendar|city-calendar|ocean-calendar|heartbeat-calendar|construction-calendar|fireworks-calendar|calendar-3d)\.svg"[^>]*>'
+
+
+def apply_style(style, data):
+    """Swap the theme's own activity picture for the chosen animated one."""
+    if style == "theme":
+        return
+    if style not in STYLES:
+        sys.exit(f"unknown activity style: {style}")
+    name = f"activity-{style}"
+    STYLES[style](data, name)
+    readme = g.ROOT / "README.md"
+    tag = img(name, f"{style} activity")
+    readme.write_text(re.sub(THEME_ACTIVITY, lambda _: tag, readme.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+
+
+def draw(theme, data, style="theme"):
     """Write README.md and assets/ for one theme under g.ROOT."""
     global THEME
     THEME = theme  # project card file names use it
     themes = {"terminal": terminal, "ide": ide, "game": game,
-              "blueprint": blueprint, "music": music, "synthwave": synthwave}
+              "blueprint": blueprint, "synthwave": synthwave,
+              "forest": forest_theme, "city": city_theme, "ocean": ocean_theme, "heartbeat": heartbeat_theme,
+              "construction": construction_theme, "fireworks": fireworks_theme}
     if theme == "space":
         render(data)
     elif theme == "dashboard":
@@ -627,6 +934,7 @@ def draw(theme, data):
         (g.ROOT / "README.md").write_text("\n\n".join(themes[theme](data)) + "\n", encoding="utf-8")
     else:
         sys.exit(f"unknown theme: {theme}")
+    apply_style(style, data)
 
 
 def draw_gitea(data):
@@ -635,7 +943,7 @@ def draw_gitea(data):
     with tempfile.TemporaryDirectory() as tmp:
         g.ROOT, g.ASSETS = Path(tmp), Path(tmp) / "assets"
         g.ASSETS.mkdir()
-        draw(GITEA_THEME, data)
+        draw(GITEA_THEME, data, GITEA_ACTIVITY_STYLE)
         readme = (g.ROOT / "README.md").read_text(encoding="utf-8")
         raw = f"https://raw.githubusercontent.com/{g.USER}/{g.USER}/main/assets/gitea/"
         out = assets / "gitea"
@@ -647,7 +955,7 @@ def draw_gitea(data):
 if __name__ == "__main__":
     data = None if "--placeholder" in sys.argv else g.fetch()
     main_theme = THEME
-    draw(main_theme, data)
+    draw(main_theme, data, ACTIVITY_STYLE)
     if GITEA_THEME:
         draw_gitea(data)
     print("Theme drawn:", main_theme, "| Gitea:", GITEA_THEME or "none")
