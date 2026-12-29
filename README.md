@@ -6,23 +6,9 @@
 <img src="assets/section-tech.svg" width="840" alt="Tech Stack">
 </p>
 
-<div align="center">
-<table>
-<tr><th>Languages</th><th>Frameworks</th><th>Web &amp; Data</th><th>Tools</th></tr>
-<tr>
-<td align="center"><img src="https://skillicons.dev/icons?i=cs,ts,js&theme=dark" height="40" alt="C#, TypeScript, JavaScript"></td>
-<td align="center"><img src="https://skillicons.dev/icons?i=dotnet,angular&theme=dark" height="40" alt=".NET 10, Angular"></td>
-<td align="center"><img src="https://skillicons.dev/icons?i=html,css,mongodb&theme=dark" height="40" alt="HTML, CSS, MongoDB"></td>
-<td align="center"><img src="https://skillicons.dev/icons?i=git,github,linux&theme=dark" height="40" alt="Git, GitHub, Linux"></td>
-</tr>
-<tr>
-<td align="center"><sub>C# · TypeScript · JavaScript</sub></td>
-<td align="center"><sub>.NET 10 · Angular</sub></td>
-<td align="center"><sub>HTML · CSS · MongoDB</sub></td>
-<td align="center"><sub>Git · GitHub · Linux</sub></td>
-</tr>
-</table>
-</div>
+<p align="center">
+<img src="assets/tech.svg" width="840" alt="Tech stack">
+</p>
 
 <p align="center">
 <img src="assets/stats.svg" width="410" alt="GitHub statistics">
