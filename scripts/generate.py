@@ -447,8 +447,8 @@ def project_card(name, p, color, note=""):
 
 def projects(d):
     groups = [("current", "Currently Working On", CURRENT_PROJECTS_COLOR),
-              ("future", "Future Projects", FUTURE_PROJECTS_COLOR),
-              ("collaborations", "Collaborations", COLLABORATIONS_COLOR)]
+              ("collaborations", "Collaborations", COLLABORATIONS_COLOR),
+              ("future", "Future Projects", FUTURE_PROJECTS_COLOR)]
     blocks = []
     for key, title, color in groups:
         items = CONFIG.get(key, [])
