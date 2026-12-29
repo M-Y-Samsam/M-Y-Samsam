@@ -33,15 +33,27 @@
 <img src="assets/activity.svg" width="840" alt="Weekly and weekday contribution activity">
 </p>
 
-<p align="center">
-<img src="assets/section-projects.svg" width="840" alt="Featured Projects">
-</p>
-
 <!-- projects:start -->
 <p align="center">
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-1.svg" width="410" alt="Match Finder"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-2.svg" width="410" alt="Your Home"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-3.svg" width="410" alt="Plakan"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-4.svg" width="410" alt="Musicore"></a>
+<img src="assets/section-current.svg" width="840" alt="Currently Working On">
+</p>
+<p align="center">
+<a href="https://github.com/M-Y-Samsam/ChizGame"><img src="assets/current-1.svg" width="410" alt="ChizGame"></a>
+</p>
+
+<p align="center">
+<img src="assets/section-future.svg" width="840" alt="Future Projects">
+</p>
+<p align="center">
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/future-1.svg" width="410" alt="Match Finder"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/future-2.svg" width="410" alt="Plakan"></a>
+<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/future-3.svg" width="410" alt="Musicore"></a>
+</p>
+
+<p align="center">
+<img src="assets/section-collaborations.svg" width="840" alt="Collaborations">
+</p>
+<p align="center">
+<a href="https://github.com/parham-mosavi/your-home"><img src="assets/collaborations-1.svg" width="410" alt="Your Home"></a>
 </p>
 <!-- projects:end -->
