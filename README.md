@@ -40,7 +40,7 @@
 <!-- projects:start -->
 <p align="center">
 <a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-1.svg" width="410" alt="Match Finder"></a>
-<a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-2.svg" width="410" alt="Your Home"></a>
+<a href="https://github.com/M-Y-Samsam/your-home"><img src="assets/project-2.svg" width="410" alt="Your Home"></a>
 <a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-3.svg" width="410" alt="Plakan"></a>
 <a href="https://github.com/M-Y-Samsam?tab=repositories"><img src="assets/project-4.svg" width="410" alt="Musicore"></a>
 </p>
